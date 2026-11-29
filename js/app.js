@@ -1,11 +1,11 @@
-import * as S from './store.js?v=20261128235705';
-import * as D from './draw.js?v=20261128235705';
-import * as G from './games.js?v=20261128235705';
-import * as M from './match.js?v=20261128235705';
-import * as P from './puzzles.js?v=20261128235705';
-import * as H from './handwrite.js?v=20261128235705';
-import * as C from './challenge.js?v=20261128235705';
-import * as Pf from './prefs.js?v=20261128235705';
+import * as S from './store.js?v=20261129000842';
+import * as D from './draw.js?v=20261129000842';
+import * as G from './games.js?v=20261129000842';
+import * as M from './match.js?v=20261129000842';
+import * as P from './puzzles.js?v=20261129000842';
+import * as H from './handwrite.js?v=20261129000842';
+import * as C from './challenge.js?v=20261129000842';
+import * as Pf from './prefs.js?v=20261129000842';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -24,7 +24,7 @@ const chip = c => {
   return inLevel ? `<a class="chip" href="${link(c)}">${body}</a>` : `<span class="chip">${body}</span>`;
 };
 
-/* ---------- Today ---------- */
+/* ---------- Flashcards (home page) ---------- */
 function home(jump) {
   const due = S.dueCards().length, fresh = S.newCards().length, t = S.state.days[S.dayKey()] || { r: 0 };
   const known = data.kanji.filter(k => S.status(k.c) === 'known').length;
@@ -38,7 +38,7 @@ function home(jump) {
     const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + i + 1); const a = +x, b = a + 864e5;
     return [x.toLocaleDateString('en', { weekday: 'short' }), Object.entries(S.state.cards).filter(([id, c]) => data.by.has(id.slice(2)) && S.dueOf(c) >= a && S.dueOf(c) < b).length];
   });
-  app.innerHTML = `<h1>Today</h1>
+  app.innerHTML = `<h1>Flashcards</h1>
   <div class="stats">
     <div class="stat"><b id="st-due">${due}</b>reviews due</div><div class="stat"><b id="st-new">${fresh}</b>new kanji ready</div>
     <div class="stat"><b id="st-streak">${S.streak()}</b>day streak</div><div class="stat"><b id="st-done">${t.r}</b>reviews today</div>
@@ -593,8 +593,13 @@ function route() {
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
   scrollTo(0, 0);
-  Promise.resolve().then(pages[page] || home).catch(fail);
+  const me = token;
+  Promise.resolve().then(pages[page] || home).then(() => { if (me === token) jpTitle(pages[page] ? page : ''); }).catch(fail);
 }
+// A small Japanese name after each page title.
+const JP = { '': '暗記カード', study: '暗記カード', quiz: 'クイズ', games: 'ゲーム', match: 'マッチング', memory: '神経衰弱', wordsearch: '言葉探し', crossword: 'クロスワード',
+  challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', about: '出典', search: '検索' };
+function jpTitle(page) { const h = app.querySelector(':scope > h1, :scope > .stage > h1:first-child'); if (h && JP[page] && !h.querySelector('.jp-sub')) h.insertAdjacentHTML('beforeend', ` <span class="jp-sub" lang="ja">${JP[page]}</span>`); }
 const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Try reloading the page. If you opened index.html straight from a folder, start the site with start.bat instead.</p></div>`; };
 H.setupPad({ button: document.getElementById('pad-btn'), link });
 document.getElementById('search').onsubmit = e => { e.preventDefault(); const q = qInput.value.trim(); if (q) location.hash = '#/search?' + new URLSearchParams({ q }); };

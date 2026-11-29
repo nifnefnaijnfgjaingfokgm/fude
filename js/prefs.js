@@ -1,11 +1,11 @@
 // General and appearance preferences. They are applied to <html> as data attributes and CSS
 // variables, so every page picks them up without re-rendering.
-import * as S from './store.js?v=20261128235705';
+import * as S from './store.js?v=20261129000842';
 
-export const THEMES = { system: 'Match my device', light: 'Light', dark: 'Dark', sepia: 'Sepia (warm paper)', black: 'Black (for OLED screens)', contrast: 'High contrast' };
+export const THEMES = { system: 'Ocean (follows my device)', ocean: 'Ocean · shallows (light)', deepsea: 'Ocean · deep sea (dark)', light: 'Paper (plain light)', dark: 'Ink (plain dark)', sepia: 'Sepia (warm paper)', black: 'Black (for OLED screens)', contrast: 'High contrast' };
 // Accent colour: [for light themes, for dark themes]
 export const ACCENTS = {
-  indigo: ['Indigo', '#2f4b7c', '#9db8ea'], vermilion: ['Vermilion', '#b8402a', '#ee8a72'], green: ['Pine', '#2f7a55', '#7fcfa3'],
+  ocean: ['Ocean', '#0f6fa5', '#5cc8f0'], indigo: ['Indigo', '#2f4b7c', '#9db8ea'], vermilion: ['Vermilion', '#b8402a', '#ee8a72'], green: ['Pine', '#2f7a55', '#7fcfa3'],
   purple: ['Wisteria', '#6a4c93', '#c3a6ec'], teal: ['Teal', '#1f6f78', '#7fd0d6'], gold: ['Gold', '#8a6414', '#e0bd6a'], pink: ['Sakura', '#a23a6b', '#f09cc3'],
 };
 export const FONTS = {
@@ -14,10 +14,10 @@ export const FONTS = {
   gothic: ['Gothic (plain)', '"Yu Gothic UI", "Yu Gothic", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif'],
   ud: ['UD Gothic (easy to read)', '"BIZ UDPGothic", "BIZ UDGothic", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif'],
 };
-export const PAGES = { home: 'Today (flashcards)', quiz: 'Quiz', games: 'Games', draw: 'Draw', browse: 'Browse', sets: 'Study sets', progress: 'Progress', challenge: 'Challenge' };
+export const PAGES = { home: 'Flashcards', quiz: 'Quiz', games: 'Games', draw: 'Draw', browse: 'Browse', sets: 'Study sets', progress: 'Progress', challenge: 'Challenge' };
 const NAV = ['home', 'quiz', 'games', 'draw', 'browse', 'sets', 'progress'];
 
-export const LOOK_DEFAULTS = { theme: 'system', accent: 'indigo', text: 100, kanjiFont: 'mincho', jpFont: 'gothic', width: 'normal', density: 'comfy', corners: 'round', motion: 'system', keys: 'on' };
+export const LOOK_DEFAULTS = { theme: 'system', accent: 'ocean', text: 100, kanjiFont: 'mincho', jpFont: 'gothic', width: 'normal', density: 'comfy', corners: 'round', motion: 'system', keys: 'on' };
 export const GENERAL_DEFAULTS = { start: 'home', nav: NAV, speech: 'on', rate: 0.9, voice: '', strokeNums: 'on' };
 export const look = () => ({ ...LOOK_DEFAULTS, ...S.state.settings.look });
 export const general = () => ({ ...GENERAL_DEFAULTS, ...S.state.settings.general });
@@ -31,7 +31,7 @@ export function resetGeneral() { delete S.state.settings.general; S.save(); appl
 const dark = matchMedia('(prefers-color-scheme: dark)');
 export function apply() {
   const L = look(), G = general(), root = document.documentElement;
-  const isDark = L.theme === 'dark' || L.theme === 'black' || (L.theme === 'system' && dark.matches);
+  const isDark = L.theme === 'dark' || L.theme === 'black' || L.theme === 'deepsea' || (L.theme === 'system' && dark.matches);
   Object.assign(root.dataset, { theme: L.theme, width: L.width, density: L.density, corners: L.corners, motion: L.motion, keys: L.keys, speech: G.speech });
   const a = ACCENTS[L.accent] || ACCENTS.indigo, ai = L.theme === 'contrast' ? '#0a2a8a' : isDark ? a[2] : a[1];
   root.style.setProperty('--ai', ai);

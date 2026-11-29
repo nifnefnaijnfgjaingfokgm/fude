@@ -1,13 +1,23 @@
 :root {
-  --paper: #f7f4ee; --card: #fffdf9; --ink: #23211e; --soft: #6b655c; --line: #e2dcd0;
-  --ai: #2f4b7c; --ai-soft: #e6ebf4; --shu: #b8402a; --shu-soft: #f8e5df; --ok: #2f7a55; --ok-soft: #dff0e6;
+  --ai: #0f6fa5; --ai-soft: #dcebf3;
+  --paper: #eaf4f7; --card: #ffffff; --ink: #10293a; --soft: #557587; --line: #cfe2ea;
+  --shu: #d9534f; --shu-soft: #fde6e3; --ok: #1f8a70; --ok-soft: #d8f1ea; --pink: #d63f7a; --pink-soft: #fde4ee;
+  --shadow: rgba(14, 90, 138, .22); --page-bg: radial-gradient(1400px 420px at 50% -120px, #cde8f1, transparent 70%), #eaf4f7;
+  --hdr-bg: linear-gradient(180deg, rgba(4, 30, 52, .05), rgba(4, 30, 52, .35)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%230e5a8a'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.16' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E") #0e5a8a; --hdr-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='14' viewBox='0 0 120 14'%3E%3Cpath fill='%230e5a8a' d='M0 0h120v5c-15 0-15 9-30 9S75 5 60 5 45 14 30 14 15 5 0 5z'/%3E%3C/svg%3E");
+  --hdr-ink: #ffffff; --hdr-soft: rgba(255, 255, 255, .82); --hdr-on-bg: #ffffff; --hdr-on-ink: #0e5a8a;
+  --hdr-field: rgba(255, 255, 255, .14); --hdr-field-line: rgba(255, 255, 255, .3); --bubbles: 1; --card-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%23eaf5f9'/%3E%3Cg fill='none' stroke='%239fcbe0' stroke-opacity='0.55' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E");
   --jp: "Yu Gothic UI", "Yu Gothic", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
   --jp-serif: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", "BIZ UDPMincho", "MS PMincho", serif;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #191a1d; --card: #222428; --ink: #ece8e0; --soft: #a39d92; --line: #36383d;
-    --ai: #9db8ea; --ai-soft: #2a3346; --shu: #ee8a72; --shu-soft: #43291f; --ok: #7fcfa3; --ok-soft: #1f3a2c; }
+  :root { --ai: #5cc8f0; --ai-soft: #133a55;
+  --paper: #071a2b; --card: #0d2740; --ink: #e2f1f7; --soft: #8db0c4; --line: #1c3e5c;
+  --shu: #ff8f7a; --shu-soft: #3b1f24; --ok: #4fd1a5; --ok-soft: #10342c; --pink: #ff7fb0; --pink-soft: #3a1830;
+  --shadow: rgba(0, 0, 0, .55); --page-bg: radial-gradient(1400px 480px at 50% -120px, #0f3352, transparent 70%), #071a2b;
+  --hdr-bg: linear-gradient(180deg, rgba(92, 200, 240, .05), rgba(0, 0, 0, .25)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%2304111e'/%3E%3Cg fill='none' stroke='%235cc8f0' stroke-opacity='0.2' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E") #04111e; --hdr-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='14' viewBox='0 0 120 14'%3E%3Cpath fill='%2304111e' d='M0 0h120v5c-15 0-15 9-30 9S75 5 60 5 45 14 30 14 15 5 0 5z'/%3E%3C/svg%3E");
+  --hdr-ink: #e2f1f7; --hdr-soft: rgba(226, 241, 247, .75); --hdr-on-bg: #5cc8f0; --hdr-on-ink: #04111e;
+  --hdr-field: rgba(92, 200, 240, .08); --hdr-field-line: rgba(92, 200, 240, .3); --bubbles: .8; --card-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%230b2338'/%3E%3Cg fill='none' stroke='%235cc8f0' stroke-opacity='0.22' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E"); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 "Segoe UI", system-ui, var(--jp); min-height: 100vh; display: flex; flex-direction: column; }
@@ -294,6 +304,21 @@ ul.plain { list-style: none; padding: 0; margin: .4rem 0; } ul.plain li { margin
 
 /* ---------- Appearance settings ---------- */
 /* Themes. "system" uses the light/dark rules at the top of this file. */
+:root[data-theme=ocean] { color-scheme: light; --paper: #eaf4f7; --card: #ffffff; --ink: #10293a; --soft: #557587; --line: #cfe2ea;
+  --shu: #d9534f; --shu-soft: #fde6e3; --ok: #1f8a70; --ok-soft: #d8f1ea; --pink: #d63f7a; --pink-soft: #fde4ee;
+  --shadow: rgba(14, 90, 138, .22); --page-bg: radial-gradient(1400px 420px at 50% -120px, #cde8f1, transparent 70%), #eaf4f7;
+  --hdr-bg: linear-gradient(180deg, rgba(4, 30, 52, .05), rgba(4, 30, 52, .35)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%230e5a8a'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.16' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E") #0e5a8a; --hdr-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='14' viewBox='0 0 120 14'%3E%3Cpath fill='%230e5a8a' d='M0 0h120v5c-15 0-15 9-30 9S75 5 60 5 45 14 30 14 15 5 0 5z'/%3E%3C/svg%3E");
+  --hdr-ink: #ffffff; --hdr-soft: rgba(255, 255, 255, .82); --hdr-on-bg: #ffffff; --hdr-on-ink: #0e5a8a;
+  --hdr-field: rgba(255, 255, 255, .14); --hdr-field-line: rgba(255, 255, 255, .3); --bubbles: 1; --card-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%23eaf5f9'/%3E%3Cg fill='none' stroke='%239fcbe0' stroke-opacity='0.55' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E"); }
+:root[data-theme=deepsea] { color-scheme: dark; --paper: #071a2b; --card: #0d2740; --ink: #e2f1f7; --soft: #8db0c4; --line: #1c3e5c;
+  --shu: #ff8f7a; --shu-soft: #3b1f24; --ok: #4fd1a5; --ok-soft: #10342c; --pink: #ff7fb0; --pink-soft: #3a1830;
+  --shadow: rgba(0, 0, 0, .55); --page-bg: radial-gradient(1400px 480px at 50% -120px, #0f3352, transparent 70%), #071a2b;
+  --hdr-bg: linear-gradient(180deg, rgba(92, 200, 240, .05), rgba(0, 0, 0, .25)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%2304111e'/%3E%3Cg fill='none' stroke='%235cc8f0' stroke-opacity='0.2' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E") #04111e; --hdr-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='14' viewBox='0 0 120 14'%3E%3Cpath fill='%2304111e' d='M0 0h120v5c-15 0-15 9-30 9S75 5 60 5 45 14 30 14 15 5 0 5z'/%3E%3C/svg%3E");
+  --hdr-ink: #e2f1f7; --hdr-soft: rgba(226, 241, 247, .75); --hdr-on-bg: #5cc8f0; --hdr-on-ink: #04111e;
+  --hdr-field: rgba(92, 200, 240, .08); --hdr-field-line: rgba(92, 200, 240, .3); --bubbles: .8; --card-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cdefs%3E%3Cg id='f'%3E%3Ccircle r='19.6' fill='%230b2338'/%3E%3Cg fill='none' stroke='%235cc8f0' stroke-opacity='0.22' stroke-width='1.1'%3E%3Ccircle r='18.6'/%3E%3Ccircle r='14.2'/%3E%3Ccircle r='9.8'/%3E%3Ccircle r='5.4'/%3E%3C/g%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' x='20' y='0'/%3E%3Cuse href='%23f' x='0' y='10'/%3E%3Cuse href='%23f' x='40' y='10'/%3E%3Cuse href='%23f' x='20' y='20'/%3E%3C/svg%3E"); }
+:root:is([data-theme=light], [data-theme=dark], [data-theme=sepia], [data-theme=black], [data-theme=contrast]) { --pink: var(--shu); --pink-soft: var(--shu-soft); --shadow: rgba(0, 0, 0, .12); --page-bg: var(--paper);
+  --hdr-bg: var(--card); --hdr-wave: none; --hdr-ink: var(--ink); --hdr-soft: var(--soft); --hdr-on-bg: var(--ai-soft); --hdr-on-ink: var(--ai);
+  --hdr-field: var(--paper); --hdr-field-line: var(--line); --bubbles: 0; --card-wave: none; }
 :root[data-theme=light] { color-scheme: light; --paper: #f7f4ee; --card: #fffdf9; --ink: #23211e; --soft: #6b655c; --line: #e2dcd0;
   --shu: #b8402a; --shu-soft: #f8e5df; --ok: #2f7a55; --ok-soft: #dff0e6; }
 :root[data-theme=dark] { color-scheme: dark; --paper: #191a1d; --card: #222428; --ink: #ece8e0; --soft: #a39d92; --line: #36383d;
@@ -325,3 +350,62 @@ ul.plain { list-style: none; padding: 0; margin: .4rem 0; } ul.plain li { margin
 .navpick label { display: flex; gap: .3rem; align-items: center; cursor: pointer; }
 .range { display: flex; gap: .6rem; align-items: center; } .range output { min-width: 3.2rem; text-align: right; font-variant-numeric: tabular-nums; }
 .fontdemo { font-size: 1.6rem; margin-left: .4rem; }
+
+/* ================= Ocean design: 青海波 waves, chunky buttons, colourful tiles ================= */
+body { background: var(--page-bg, var(--paper)); }
+/* Header: a band of sea with a wave edge and a few bubbles */
+.top { position: relative; z-index: 2; background: var(--hdr-bg); color: var(--hdr-ink); border-bottom: 0; padding-bottom: 1rem; }
+.top::after { content: ''; position: absolute; left: 0; right: 0; bottom: -13px; height: 14px; background: var(--hdr-wave); background-size: 120px 14px; pointer-events: none; }
+.top::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: var(--bubbles, 0);
+  background: radial-gradient(circle at 70% 78%, rgba(255,255,255,.32) 0 3px, transparent 4px), radial-gradient(circle at 74% 38%, rgba(255,255,255,.26) 0 5px, transparent 6px),
+    radial-gradient(circle at 66% 22%, rgba(255,255,255,.2) 0 2px, transparent 3px), radial-gradient(circle at 97% 70%, rgba(255,255,255,.22) 0 4px, transparent 5px),
+    radial-gradient(circle at 93% 18%, rgba(255,255,255,.18) 0 2.5px, transparent 3.5px);
+  animation: bubbles 7s ease-in-out infinite alternate; }
+@keyframes bubbles { to { transform: translateY(-7px); } }
+.top > * { position: relative; }
+.brand { color: var(--hdr-ink); font-size: 1.15rem; letter-spacing: .02em; }
+.seal { border-radius: 50%; width: 2.2rem; height: 2.2rem; font-size: 1.2rem; box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.25); background: #c8412d; }
+nav a { color: var(--hdr-soft); font-weight: 500; }
+nav a:hover { color: var(--hdr-ink); background: rgba(255,255,255,.1); }
+nav a.on { background: var(--hdr-on-bg); color: var(--hdr-on-ink); font-weight: 700; box-shadow: 0 2px 0 rgba(0,0,0,.15); }
+.top input[type=search] { background: var(--hdr-field); border-color: var(--hdr-field-line); color: var(--hdr-ink); }
+.top input[type=search]::placeholder { color: var(--hdr-soft); }
+.top .pad-btn { background: var(--hdr-field); border-color: var(--hdr-field-line); color: var(--hdr-ink); }
+/* Footer: the sea again, wave edge on top */
+footer { position: relative; margin-top: 2.5rem; padding: 1.6rem 1rem 1.3rem; background: var(--hdr-bg); color: var(--hdr-soft); border-top: 0; }
+footer::before { content: ''; position: absolute; left: 0; right: 0; top: -13px; height: 14px; background: var(--hdr-wave); background-size: 120px 14px; transform: scaleY(-1); }
+footer a { color: var(--hdr-ink); }
+/* Headings: a Japanese name and a little wave underline */
+main > h1, main > .stage > h1:first-child { font-weight: 750; letter-spacing: .01em; }
+main > h1::after { content: ''; display: block; width: 3.6rem; height: 8px; margin-top: .4rem; background: var(--ai);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 4c3 0 3-3 6-3s3 3 6 3 3 3 6 3 3-3 6-3' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 4c3 0 3-3 6-3s3 3 6 3 3 3 6 3 3-3 6-3' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x; -webkit-mask-size: 24px 8px; mask-size: 24px 8px; }
+.jp-sub { font: 500 .95rem var(--jp-serif); color: var(--soft); margin-left: .6rem; letter-spacing: .12em; vertical-align: middle; }
+/* Cards float a little */
+.card { border-radius: 16px; box-shadow: 0 1px 0 var(--line), 0 10px 26px -16px var(--shadow); }
+/* Flashcards and question cards get a strip of waves along the bottom */
+.stage.card { position: relative; overflow: hidden; padding-bottom: 2.4rem; }
+.stage.card::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 20px; background: var(--card-wave); background-size: 40px 20px; pointer-events: none; }
+/* Chunky buttons that press down */
+.btn { border-radius: 11px; box-shadow: 0 3px 0 color-mix(in srgb, var(--line), var(--ink) 16%); transition: transform .08s, box-shadow .08s, border-color .15s; font-weight: 500; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--line), var(--ink) 16%); }
+.btn.main { background: linear-gradient(180deg, color-mix(in srgb, var(--ai), white 14%), var(--ai)); border-color: color-mix(in srgb, var(--ai), black 12%);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--ai), black 35%); font-weight: 700; }
+.btn.main:active:not(:disabled) { box-shadow: 0 1px 0 color-mix(in srgb, var(--ai), black 35%); }
+.btn.right, .btn.wrong { box-shadow: none; }
+/* Colourful stat tiles: lagoon, jellyfish, kelp, sea slug, goldfish */
+.stats .stat { border: 0; color: rgba(255,255,255,.92); background: var(--st); box-shadow: 0 3px 0 rgba(0,0,0,.18), 0 10px 22px -14px var(--shadow); position: relative; overflow: hidden; }
+.stats .stat::after { content: ''; position: absolute; right: -14px; bottom: -22px; width: 70px; height: 70px; border-radius: 50%; border: 10px solid rgba(255,255,255,.12); }
+.stats .stat b { color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+.stats .stat:nth-child(5n+1) { --st: linear-gradient(135deg, #1fa7d6, #1373ad); }
+.stats .stat:nth-child(5n+2) { --st: linear-gradient(135deg, #ef6b9c, #c43c73); }
+.stats .stat:nth-child(5n+3) { --st: linear-gradient(135deg, #2ebc9f, #188a73); }
+.stats .stat:nth-child(5n+4) { --st: linear-gradient(135deg, #8f72dc, #6546b6); }
+.stats .stat:nth-child(5n+5) { --st: linear-gradient(135deg, #f2a840, #d37a15); }
+:root[data-theme=contrast] .stats .stat { --st: #000; }
+/* Kanji tiles: learning is pink, known is sea green */
+.tile { box-shadow: 0 2px 0 color-mix(in srgb, var(--line), var(--ink) 12%); }
+.tile.learning { background: var(--pink-soft); color: var(--pink); border-color: color-mix(in srgb, var(--pink) 35%, var(--line)); }
+.tile.known { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.tag { font-weight: 600; }
+.bar .b { background: var(--pink); }
+.heat i.l1 { background: color-mix(in srgb, var(--ai) 30%, var(--line)); }
