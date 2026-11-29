@@ -1,12 +1,12 @@
-import * as S from './store.js?v=20261129124059';
-import * as D from './draw.js?v=20261129124059';
-import * as G from './games.js?v=20261129124059';
-import * as M from './match.js?v=20261129124059';
-import * as P from './puzzles.js?v=20261129124059';
-import * as H from './handwrite.js?v=20261129124059';
-import * as C from './challenge.js?v=20261129124059';
-import * as R from './srs.js?v=20261129124059';
-import * as Pf from './prefs.js?v=20261129124059';
+import * as S from './store.js?v=20261129130507';
+import * as D from './draw.js?v=20261129130507';
+import * as G from './games.js?v=20261129130507';
+import * as M from './match.js?v=20261129130507';
+import * as P from './puzzles.js?v=20261129130507';
+import * as H from './handwrite.js?v=20261129130507';
+import * as C from './challenge.js?v=20261129130507';
+import * as R from './srs.js?v=20261129130507';
+import * as Pf from './prefs.js?v=20261129130507';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -115,6 +115,9 @@ async function kanjiPage(c) {
         ? '<span class="muted small">Learned kanji are left out of every exercise and review.</span><button class="btn main" id="relearn">Re-add to my study list</button>'
         : `<button class="btn" id="instudy">${S.inStudy(c) ? 'Remove from my study list' : 'Add to my study list'}</button><button class="btn" id="learn" title="Hide it from every exercise and review until you re-add it">Mark as learned</button>`}</p>
       <p class="msg" id="kmsg" aria-live="polite"></p></div></div>
+  <div class="card"><h2>Practise this kanji</h2><p class="row">${[['challenge', 'Challenge'], ['quiz', 'Quiz'], ['match', 'Matching'], ['memory', 'Memory'], ['wordsearch', 'Word search'], ['crossword', 'Crossword']]
+      .map(([p, t], i) => `<a class="btn ${i ? '' : 'main'}" href="#/${p}?k=${encodeURIComponent(c)}">${t}</a>`).join('')}<a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a></p>
+    <p class="small muted">A challenge takes <span lang="ja">${esc(c)}</span> through random tests and games. The games use <span lang="ja">${esc(c)}</span> and kanji related to it (from its words, look-alikes and its study set).</p></div>
   ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
   ${S.noteOf(c) ? `<div class="card"><h2>Your note</h2><p>${esc(S.noteOf(c)).replace(/\n/g, '<br>')}</p><p class="small muted">Edit it with Edit (E) on its flashcard.</p></div>` : ''}
   ${historyCard(c)}
@@ -497,6 +500,8 @@ async function quiz() {
     const list = [];
     while (list.length < n) { let round = S.shuffle(pool); if (round.length > 1 && round[0] === list.at(-1)) round.push(round.shift()); list.push(...round); }
     list.length = n;
+    // From a kanji's page: that kanji every third question (starting with it), related kanji in between.
+    if (pool.focus) { const f = pool[0], rest = list.filter(k => k !== f); for (let j = 0; j < n; j++) list[j] = j % 3 === 0 || !rest.length ? f : rest.shift(); }
     const missed = []; let i = 0, right = 0;
     const ask = () => {
       if (me !== token) return;

@@ -1,5 +1,5 @@
 // Data loading, saved progress (localStorage) and flashcard scheduling (see srs.js).
-import * as R from './srs.js?v=20261129124059';
+import * as R from './srs.js?v=20261129130507';
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -59,7 +59,8 @@ async function loadSet(name) {
   if (name === 'index') return { kanji: parts.flatMap((p, i) => p.kanji.map(k => ({ ...k, lv: levels[i] }))), aux: Object.assign({}, ...parts.map(p => p.aux)) };
   return Object.assign({}, ...parts);
 }
-export const load = name => (cache[name] ??= loadSet(name).catch(e => { delete cache[name]; throw e; }));
+export const ready = {};
+export const load = name => (cache[name] ??= loadSet(name).then(d => (ready[name] = d)).catch(e => { delete cache[name]; throw e; }));
 
 export async function makeScheduler() { await R.fsrsScheduler(+state.settings.retention || 0.9); }
 export async function init() {

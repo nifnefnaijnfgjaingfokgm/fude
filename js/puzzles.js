@@ -1,7 +1,7 @@
 // Word search and memory: two more games built on the same kanji and words.
-import * as S from './store.js?v=20261129124059';
-import { poolSelect, poolFor, clock, games, countField, readCount, restore } from './games.js?v=20261129124059';
-import { makePairs } from './match.js?v=20261129124059';
+import * as S from './store.js?v=20261129130507';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129130507';
+import { makePairs } from './match.js?v=20261129130507';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const pickOne = a => a[Math.random() * a.length | 0];
@@ -16,7 +16,7 @@ const DIRS = {
 /** Candidate words. script 'kanji': the grid holds the written word; 'kana': it holds the reading. */
 export function searchWords(pool, det, script) {
   const seen = new Set(), out = [];
-  for (const k of shuffle(pool)) for (const w of S.gameWords(k.c, det).slice(0, 6)) {
+  for (const k of focusFirst(pool)) for (const w of S.gameWords(k.c, det, k.c === pool.focus ? 12 : 3).slice(0, k.c === pool.focus ? 12 : 6)) {
     const r = toH(w.r), s = script === 'kanji' ? w.w : r, ch = [...s];
     const ok = script === 'kanji'
       ? /^[㐀-鿿々]+$/.test(w.w) && ch.length >= 2 && ch.length <= 4
@@ -24,7 +24,7 @@ export function searchWords(pool, det, script) {
     if (!ok || seen.has(s) || s === [...ch].reverse().join('')) continue;
     seen.add(s); out.push({ w: w.w, r, g: w.g[0], c: k.c, s, ch });
   }
-  return out;
+  out.focus = pool.focus; return out;
 }
 
 /** Hide up to n words in a size×size grid. Empty squares are null. */
@@ -32,7 +32,8 @@ export function buildSearch(words, n, size, dirs) {
   let best = null;
   for (let attempt = 0; attempt < 25; attempt++) {
     const g = Array(size * size).fill(null), placed = [];
-    for (const w of shuffle(words)) {
+    const has = w => words.focus && w.w.includes(words.focus);
+    for (const w of shuffle(words).sort((a, b) => has(b) - has(a))) {
       if (placed.length === n) break;
       const len = w.ch.length;
       // Skip words that sit inside another one (経済 and 経済学), so every find is unambiguous.

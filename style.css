@@ -460,3 +460,5 @@ table.info .g1 { color: var(--shu); } table.info .g3 { color: var(--ok); } table
   .fc-bar { grid-template-columns: 1fr 1fr; } .fc-mid { grid-column: 1 / -1; grid-row: 1; } .fc-more { justify-self: end; }
   .grades { grid-template-columns: repeat(2, 1fr); }
 }
+
+.cell.hinted:not(.done) span { color: var(--ai); }

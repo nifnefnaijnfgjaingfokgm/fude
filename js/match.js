@@ -1,6 +1,6 @@
 // Matching mode: bouncing cards you drag onto their partner, or a still two-column board.
-import * as S from './store.js?v=20261129124059';
-import { poolSelect, poolFor, clock, games, countField, readCount } from './games.js?v=20261129124059';
+import * as S from './store.js?v=20261129130507';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount } from './games.js?v=20261129130507';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
@@ -8,7 +8,7 @@ const clean = r => toH(r.replace(/^-|-$/g, ''));
 /** Pick n pairs so that every reading on the board fits exactly one item. */
 export function makePairs(pool, det, kind, n) {
   const out = [];
-  for (const k of shuffle(pool)) {
+  for (const k of focusFirst(pool)) {
     let item;
     if (kind === 'word') {
       const ws = S.gameWords(k.c, det); if (!ws.length) continue;

@@ -1,10 +1,10 @@
 // Challenge mode: one kanji through a number of stages, picked at random (and in random order) from the
 // tests and games ticked in the challenge options. Stages can be skipped and come back to.
-import * as S from './store.js?v=20261129124059';
-import * as D from './draw.js?v=20261129124059';
-import { buildSearch } from './puzzles.js?v=20261129124059';
-import { bounceBoard } from './match.js?v=20261129124059';
-import { layout } from './games.js?v=20261129124059';
+import * as S from './store.js?v=20261129130507';
+import * as D from './draw.js?v=20261129130507';
+import { buildSearch } from './puzzles.js?v=20261129130507';
+import { bounceBoard } from './match.js?v=20261129130507';
+import { layout } from './games.js?v=20261129130507';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const toHira = S.typedKana;
@@ -98,14 +98,14 @@ export async function challenge({ app, link }) {
   const log = st.log.slice(-12).reverse(), passed = st.log.filter(x => x.done).length, perfect = st.log.filter(x => x.done && x.perfect).length;
   const days = new Set(st.log.filter(x => x.done).map(x => x.date));
   let streak = 0; for (const d = new Date(); days.has(S.dayKey(d)); d.setDate(d.getDate() - 1)) streak++;
-  const o = options();
+  const o = options(), q = new URLSearchParams(location.hash.split('?')[1] || '').get('k'), focus = q && data.by.has(q) ? q : null;
   app.innerHTML = `<h1>Challenge</h1>
     <p class="muted" id="cintro">${intro(o)}</p>
     <div class="stats"><div class="stat"><b>${passed}</b>challenges passed</div><div class="stat"><b>${perfect}</b>with no mistakes</div><div class="stat"><b>${streak}</b>day streak</div></div>
     <div class="card"><h2>${cur ? `Continue: <span lang="ja">${esc(cur.c)}</span>` : 'Start a challenge'}</h2>
       ${cur ? `<p>${cur.stages.filter(x => x.done).length} of ${cur.stages.length} stages done.</p>` : `<p class="muted">The kanji comes from your study sets (${esc(S.setsLabel())}), favouring ones you haven't been challenged on yet.</p>`}
-      <p class="row">${cur ? '<button class="btn main" id="resume">Continue</button><button class="btn" id="fresh">Start a different one</button>'
-        : '<button class="btn main" id="fresh">Take a challenge</button>'}<button class="btn" id="random">Random kanji from any level</button></p>
+      <p class="row">${focus && cur?.c !== focus ? `<button class="btn main" id="thisk">Challenge <span lang="ja">${esc(focus)}</span></button>` : ''}${cur ? `<button class="btn ${focus && cur.c !== focus ? '' : 'main'}" id="resume">Continue${focus && cur.c !== focus ? ` <span lang="ja">${esc(cur.c)}</span>` : ''}</button><button class="btn" id="fresh">Start a different one</button>`
+        : `<button class="btn ${focus ? '' : 'main'}" id="fresh">${focus ? 'A kanji from my study sets' : 'Take a challenge'}</button>`}<button class="btn" id="random">Random kanji from any level</button></p>
       <p class="small muted">${o.stages} stage${o.stages === 1 ? '' : 's'}, from ${o.types.length} of ${Object.keys(STAGES).length} test and game types · <a href="#/settings?s=challenge">Change challenge options</a></p></div>
     <div class="card"><h2>Recent challenges</h2>${log.length ? `<table class="hist"><thead><tr><th>Kanji</th><th>Date</th><th>Result</th><th>Mistakes</th></tr></thead><tbody>
       ${log.map(x => `<tr><td><a class="hk" lang="ja" href="${link(x.c)}">${esc(x.c)}</a></td><td class="small">${esc(x.date)}</td>
@@ -115,6 +115,7 @@ export async function challenge({ app, link }) {
   app.querySelector('#resume')?.addEventListener('click', () => run(app, link, det, sents, strokes));
   app.querySelector('#fresh').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, false, sents, strokes)); };
   app.querySelector('#random').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, true, sents, strokes)); };
+  app.querySelector('#thisk')?.addEventListener('click', () => { if (cur) logIt(cur); begin(focus); });
 }
 
 const intro = o => `A challenge takes one kanji through ${o.stages} stage${o.stages === 1 ? '' : 's'}, picked at random from the tests and games chosen in Settings, in random order.
@@ -403,7 +404,7 @@ const STAGE_UI = {
       <div><ol class="plain ch-clues">${entries.map((e, n) => `<li><button class="ch-clue" data-e="${n}"><b>${e.num} ${e.down ? 'down' : 'across'}</b> <span lang="ja">${esc(e.w)}</span>
         <span class="muted small">${esc(e.g)} · ${e.a.length} kana</span></button></li>`).join('')}</ol>
         <form class="row" id="xform"><input type="text" id="xin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type romaji or kana" aria-label="Reading" style="flex:1 1 9rem">
-          <button class="btn main">Enter</button><button type="button" class="btn" id="xrev">Reveal</button></form><p class="muted small" id="xlive" lang="ja"></p></div></div>`;
+          <button class="btn main">Enter</button><button type="button" class="btn" id="xhint">Hint: one kana</button><button type="button" class="btn" id="xrev">Reveal</button></form><p class="muted small" id="xlive" lang="ja"></p></div></div>`;
     const input = body.querySelector('#xin'), live = body.querySelector('#xlive'), cellOf = (r, c) => body.querySelector(`[data-id="${id(r, c)}"]`);
     let cur = null;
     const select = e => {
@@ -429,6 +430,14 @@ const STAGE_UI = {
       ev.preventDefault(); const got = toHira(input.value); if (!got || !cur || solved.has(cur)) return;
       if (same(got) === same(cur.a)) { say(`Right: ${cur.w} is ${cur.a}.`, true); fill(cur); }
       else { miss(`Not quite: you typed ${got}.`); input.select(); }
+    };
+    // A hint shows the next kana of the selected word that isn't filled in yet.
+    const hinted = new Set(), shown = ([r, c]) => hinted.has(id(r, c)) || cellOf(r, c).classList.contains('done');
+    body.querySelector('#xhint').onclick = () => {
+      if (!cur || solved.has(cur)) return;
+      const i = cur.cells.findIndex(x => !shown(x)); if (i < 0) return;
+      help(); const [r, c] = cur.cells[i], b = cellOf(r, c); hinted.add(id(r, c)); b.querySelector('span').textContent = cur.a[i]; b.classList.add('hinted');
+      if (cur.cells.every(shown)) { say(`${cur.w} is read ${cur.a}.`); fill(cur); } else { say(`Kana ${i + 1} of ${cur.a.length} is ${cur.a[i]}.`); input.focus(); }
     };
     body.querySelector('#xrev').onclick = () => { if (!cur || solved.has(cur)) return; help(); say(`${cur.w} is read ${cur.a}.`); fill(cur); };
     select(entries[0]);

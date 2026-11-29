@@ -1,5 +1,5 @@
 // Crossword mode, plus helpers shared with matching (match.js).
-import * as S from './store.js?v=20261129124059';
+import * as S from './store.js?v=20261129130507';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
@@ -8,13 +8,27 @@ export const clock = ms => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1e
 
 /** The set picked on the study set wheel's buttons arrives as ?set=N1-37 in the address. */
 const linkedSet = () => S.getSet(new URLSearchParams(location.hash.split('?')[1] || '').get('set') || '');
+/** A kanji page's game buttons add ?k=日 to the address: the game then centres on that kanji. */
+export const focusKanji = () => { const c = new URLSearchParams(location.hash.split('?')[1] || '').get('k'); return c && data.by.has(c) ? c : null; };
+/** A kanji and the kanji around it: ones in its words, its sound family, look-alikes, then the rest of its study set. */
+export function relatedTo(c, n = 16) {
+  const det = S.ready.details, k = data.by.get(c), out = [k], add = x => { const o = data.by.get(x); if (o && !out.includes(o) && !S.isLearned(o.c)) out.push(o); };
+  if (det) { for (const w of S.gameWords(c, det, 99)) for (const ch of w.w) add(ch); for (const x of det[c]?.fam?.[2] || []) add(x); }
+  data.kanji.filter(o => o !== k).map(o => [o, o.k.filter(p => k.k.includes(p)).length / new Set([...o.k, ...k.k]).size || 0])
+    .filter(x => x[1] >= 0.4).sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([o]) => add(o.c));
+  for (const o of data.setOf.get(c)?.kanji || []) add(o.c);
+  const p = out.slice(0, n); p.focus = c; return p;
+}
+/** Shuffled, but a kanji page's kanji always comes first. */
+export const focusFirst = pool => pool.focus ? [pool[0], ...shuffle(pool.slice(1))] : shuffle(pool);
 /** Which kanji a game or quiz uses: your study set, one level, a linked set, the ones you've studied, or all. */
 export function poolSelect(min, id = 'gp') {
-  const mine = S.notLearned(data.kanji).filter(k => S.status(k.c) !== 'new').length, ok = mine >= min, study = S.studySets(), linked = linkedSet();
+  const mine = S.notLearned(data.kanji).filter(k => S.status(k.c) !== 'new').length, ok = mine >= min, study = S.studySets(), focus = focusKanji(), linked = !focus && linkedSet();
   const opt = (v, t, sel = false, off = false) => `<option value="${v}" ${sel ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(t)}</option>`;
   return `<div class="field"><label for="${id}">Kanji</label><select id="${id}">
+    ${focus ? opt('k:' + focus, `${focus} and related kanji (${relatedTo(focus).length})`, true) : ''}
     ${linked ? opt('set:' + linked.id, `${S.setLabel(linked)} (${linked.kanji.length})`, true) : ''}
-    ${opt('study', `My study set${study.length > 1 ? 's' : ''}: ${S.setsLabel(study)} (${S.studyKanji().length})`, !linked)}
+    ${opt('study', `My study set${study.length > 1 ? 's' : ''}: ${S.setsLabel(study)} (${S.studyKanji().length})`, !linked && !focus)}
     ${opt('mine', `Kanji I've studied (${mine}${ok ? '' : `, needs ${min}`})`, false, !ok)}
     ${S.setLevels().map(l => opt(l, `All of ${l} (${S.notLearned(data.kanji).filter(k => k.lv === l).length})`)).join('')}
     ${opt('all', `Every level (${S.notLearned(data.kanji).length})`)}</select></div>`;
@@ -40,6 +54,7 @@ export function restore(app, saved = {}) {
 }
 /** Never empty: an empty choice (nothing studied yet) falls back to the study sets. */
 export function poolFor(v) {
+  if (v?.startsWith('k:') && data.by.has(v.slice(2))) return relatedTo(v.slice(2));
   const p = S.notLearned(pick(v));
   return p.length ? p : S.studyKanji().length ? S.studyKanji() : S.notLearned(data.kanji).length ? S.notLearned(data.kanji) : data.kanji;
 }
@@ -84,13 +99,14 @@ function layoutOnce(words, target, size) {
       [...word.a].forEach((ch, i) => { const key = (r + dr * i) * 100 + c + (1 - dr) * i, cell = grid.get(key); cell ? cell.dirs.push(dr) : grid.set(key, { ch, dirs: [dr] }); });
       placed.push({ ...word, r0: r, c0: c, down: !!dr });
     };
-    const list = shuffle(words).sort((a, b) => (b.a.length > 4) - (a.a.length > 4));
+    // From a kanji's page, words with that kanji go in first (and it may have more than one word).
+    const has = w => words.focus && w.w.includes(words.focus), list = shuffle(words).sort((a, b) => has(b) - has(a) || (b.a.length > 4) - (a.a.length > 4));
     put(list[0], size >> 1, Math.max(0, (size - list[0].a.length) >> 1), 0);
     // One word per kanji at first; later passes allow a second (then third) only if still short.
     for (let pass = 0; pass < 4; pass++) for (const word of list.slice(1)) {
       if (placed.length >= target) break;
       const perKanji = pass < 2 ? 1 : pass;
-      if (placed.some(p => p.a === word.a || p.w === word.w) || placed.filter(p => p.c === word.c).length >= perKanji) continue;
+      if (placed.some(p => p.a === word.a || p.w === word.w) || (word.c !== words.focus && placed.filter(p => p.c === word.c).length >= perKanji)) continue;
       const options = [];
       for (const [key, cell] of grid) for (let i = 0; i < word.a.length; i++) if (word.a[i] === cell.ch) {
         const dr = 1 - cell.dirs[0], r = Math.floor(key / 100) - dr * i, c = key % 100 - (1 - dr) * i, s = fits(word.a, r, c, dr);
@@ -113,8 +129,9 @@ function number(best) {
   return { rows, cols, entries: best };
 }
 export function crosswordWords(pool, det) {
-  return pool.flatMap(k => S.gameWords(k.c, det).slice(0, 6).map(w => ({ w: w.w, a: toH(w.r), g: w.g[0], c: k.c })))
+  const out = pool.flatMap(k => S.gameWords(k.c, det, k.c === pool.focus ? 12 : 3).slice(0, k.c === pool.focus ? 12 : 6).map(w => ({ w: w.w, a: toH(w.r), g: w.g[0], c: k.c })))
     .filter(w => w.a.length >= 3 && w.a.length <= 8 && /^[ぁ-ゖー]+$/.test(w.a));
+  out.focus = pool.focus; return out;
 }
 
 export async function crossword({ app, link }) {
@@ -144,7 +161,7 @@ export async function crossword({ app, link }) {
           <div class="row"><input id="type" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Reading, in romaji or kana" placeholder="Type romaji or kana" style="flex:1 1 9rem">
           <button class="btn" type="submit">Enter</button></div>
           <p class="small muted" style="margin:.4rem 0 0">Type it like on a Japanese keyboard: nn for ん (sannpo = さんぽ), double letters for っ (kitte), - for ー. Long vowels are typed out (ou, ei).</p><p class="msg" id="msg" aria-live="polite"></p>
-          <div class="row"><button class="btn" type="button" id="letter">Reveal a kana</button><button class="btn" type="button" id="word">Reveal word</button><button class="btn" type="button" id="new">New puzzle</button></div></form>
+          <div class="row"><button class="btn" type="button" id="letter">Hint: one kana</button><button class="btn" type="button" id="word">Reveal word</button><button class="btn" type="button" id="new">New puzzle</button></div></form>
         <div class="card clues-box"><p class="small muted" id="xprog">${entries.length} words · 0 solved. Words that start on the same square share a number.</p>
           <h2>Across <span class="muted small">(${entries.filter(e => !e.down).length})</span></h2><ul class="clues">${clues(false) || '<li class="muted">None</li>'}</ul><h2 style="margin-top:1rem">Down <span class="muted small">(${entries.filter(e => e.down).length})</span></h2><ul class="clues">${clues(true) || '<li class="muted">None</li>'}</ul></div></div></div>`;
       const $ = s => app.querySelector(s), input = $('#type'), msg = (t, ok = null) => S.tell($('#msg'), t, ok);
