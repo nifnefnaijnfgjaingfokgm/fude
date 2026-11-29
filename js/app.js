@@ -1,12 +1,13 @@
-import * as S from './store.js?v=20261129130507';
-import * as D from './draw.js?v=20261129130507';
-import * as G from './games.js?v=20261129130507';
-import * as M from './match.js?v=20261129130507';
-import * as P from './puzzles.js?v=20261129130507';
-import * as H from './handwrite.js?v=20261129130507';
-import * as C from './challenge.js?v=20261129130507';
-import * as R from './srs.js?v=20261129130507';
-import * as Pf from './prefs.js?v=20261129130507';
+import * as S from './store.js?v=20261129143333';
+import * as D from './draw.js?v=20261129143333';
+import * as G from './games.js?v=20261129143333';
+import * as M from './match.js?v=20261129143333';
+import * as P from './puzzles.js?v=20261129143333';
+import * as H from './handwrite.js?v=20261129143333';
+import * as C from './challenge.js?v=20261129143333';
+import * as R from './srs.js?v=20261129143333';
+import * as Acc from './account.js?v=20261129143333';
+import * as Pf from './prefs.js?v=20261129143333';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -705,7 +706,8 @@ function about() {
    <li>Stroke data comes from ${a('https://kanjivg.tagaini.net/', 'KanjiVG')} © Ulrich Apel, ${a('https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY-SA 3.0')}.</li>
    <li>Example sentences come from the Tanaka Corpus, maintained by the ${a('https://tatoeba.org/', 'Tatoeba')} project, ${a('https://creativecommons.org/licenses/by/2.0/fr/', 'CC BY 2.0 FR')}.</li>
    <li>JLPT levels come from ${a('https://github.com/davidluzgouveia/kanji-data', 'kanji-data')} (MIT). There is no official JLPT kanji list, so levels are a community estimate.</li>
-   <li>Flashcards are scheduled like Anki's default scheduler; the FSRS option uses ${a('https://github.com/open-spaced-repetition/ts-fsrs', 'ts-fsrs')} (MIT). Kana conversion uses ${a('https://wanakana.com/', 'WanaKana')} (MIT).</li></ul>
+   <li>Flashcards are scheduled like Anki's default scheduler; the FSRS option uses ${a('https://github.com/open-spaced-repetition/ts-fsrs', 'ts-fsrs')} (MIT). Kana conversion uses ${a('https://wanakana.com/', 'WanaKana')} (MIT).</li>
+   <li>Optional accounts use ${a('https://firebase.google.com/', 'Firebase')} Authentication and Cloud Firestore. Signed-in users' email address and progress are stored there; guests send nothing.</li></ul>
    <p class="muted">The data was filtered and reformatted for this site. The adapted CC BY-SA data in <code>site/data</code> stays under the same licenses.</p></div>`;
 }
 
@@ -874,11 +876,114 @@ function gamesHub() {
   app.innerHTML = `<h1>Games</h1><div class="gamegrid">${GAMES.map(([h, g, t, d]) => `<a class="card game" href="#/${h}"><span class="glyph" lang="ja" aria-hidden="true">${g}</span><span><b>${t}</b><span class="muted small">${d}</span></span></a>`).join('')}</div>`;
 }
 
+/* ---------- Account: sign in, register, verify email, forgot password ---------- */
+let acctTab = 'signin', acctOff = null;
+/** Account messages: one at a time (no "in a row" counts, since each can be a different problem). */
+const acctSay = (t, ok) => { const el = app.querySelector('#amsg'); if (el) { el.textContent = t; el.className = 'msg' + (ok === true ? ' ok' : ok === false ? ' no' : ''); } };
+const ago2 = ms => { const s = (Date.now() - ms) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+async function accountPage(arg) {
+  if (arg === 'register' || arg === 'forgot' || arg === 'signin') acctTab = arg;
+  const me = token;
+  app.innerHTML = `<h1>Account</h1><div class="card"><p class="muted">Connecting to the account service…</p></div>`;
+  try { await Acc.load(); } catch (e) {
+    if (me === token) app.innerHTML = `<h1>Account</h1><div class="card"><p>The account service couldn't be reached. Check your internet connection and reload the page.</p><p class="muted small">You can keep studying: progress is saved in this browser.</p></div>`;
+    return;
+  }
+  if (me !== token) return;
+  acctOff?.(); acctOff = Acc.onChange(() => { if (me === token && location.hash.startsWith('#/account')) draw(); else { acctOff?.(); acctOff = null; } });
+  const field = (id, label, type, auto, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${auto}" ${extra} required></div>`;
+  const pw = (id, label, auto) => field(id, label, 'password', auto, 'minlength="8"');
+  function draw() {
+    const u = Acc.acct.user;
+    if (!u) {
+      const tabs = [['signin', 'Sign in'], ['register', 'Register'], ['forgot', 'Forgot password']];
+      app.innerHTML = `<h1>Account</h1>
+        <p class="muted">An account is optional. It keeps your flashcards, settings and history safe online and syncs them between your devices. Without one, progress stays in this browser.</p>
+        <div class="card acct">
+          <div class="subnav" role="tablist">${tabs.map(([id, t]) => `<button class="btn small ${acctTab === id ? 'main' : ''}" role="tab" aria-selected="${acctTab === id}" data-tab="${id}">${t}</button>`).join('')}</div>
+          <form id="af" novalidate>
+          ${acctTab === 'register' ? `${field('an', 'Name <span class="muted small">(optional)</span>', 'text', 'nickname', 'maxlength="40"').replace(' required', '')}${field('ae', 'Email', 'email', 'email')}${pw('ap', 'Password <span class="muted small">(8 or more characters)</span>', 'new-password')}${pw('ap2', 'Password again', 'new-password')}`
+            : acctTab === 'forgot' ? `<p class="small muted">Type your account's email. We'll send a link to choose a new password.</p>${field('ae', 'Email', 'email', 'email')}`
+            : `${field('ae', 'Email', 'email', 'email')}${pw('ap', 'Password', 'current-password').replace('minlength="8"', '')}`}
+          ${acctTab !== 'forgot' ? '<label class="small"><input type="checkbox" id="ashow"> Show password</label>' : ''}
+          <p class="row"><button class="btn main" type="submit">${{ signin: 'Sign in', register: 'Create account', forgot: 'Send reset link' }[acctTab]}</button>
+            ${acctTab === 'signin' ? '<button class="linkbtn small" type="button" data-tab="forgot">Forgot your password?</button>' : ''}</p>
+          <p class="msg" id="amsg" aria-live="polite"></p></form>
+          ${acctTab === 'register' ? '<p class="small muted">We\'ll email you a link to verify your address. Syncing starts once it\'s verified. Your email is only used for signing in, verification and password resets.</p>' : ''}
+        </div>`;
+      app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { acctTab = b.dataset.tab; draw(); app.querySelector('#ae')?.focus(); });
+      app.querySelector('#ashow')?.addEventListener('change', e => app.querySelectorAll('input[autocomplete$=password]').forEach(i => i.type = e.target.checked ? 'text' : 'password'));
+      const msg = (t, ok) => acctSay(t, ok), val = id => app.querySelector('#' + id)?.value || '';
+      app.querySelector('#af').onsubmit = async e => {
+        e.preventDefault(); const btn = e.target.querySelector('[type=submit]'), email = val('ae').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Type a valid email address.', false);
+        if (acctTab === 'register') {
+          if (val('ap').length < 8) return msg('Choose a password of at least 8 characters.', false);
+          if (val('ap') !== val('ap2')) return msg('The two passwords are different.', false);
+        } else if (acctTab === 'signin' && !val('ap')) return msg('Type your password.', false);
+        btn.disabled = true; msg('One moment…');
+        try {
+          if (acctTab === 'register') { await Acc.register(email, val('ap'), val('an')); }
+          else if (acctTab === 'signin') { await Acc.signIn(email, val('ap')); }
+          else { await Acc.resetPassword(email); msg(`If there's an account for ${email}, a reset link is on its way. Check your spam folder too.`, true); btn.disabled = false; }
+        } catch (err) { msg(Acc.message(err), false); btn.disabled = false; }
+      };
+      return;
+    }
+    if (!u.emailVerified) {
+      app.innerHTML = `<h1>Account</h1><div class="card acct"><h2>Verify your email</h2>
+        <p>We sent a link to <b>${esc(u.email)}</b>. Open it to verify your address, then come back here.</p>
+        <p class="small muted">No email? Check your spam folder, or send it again. Your progress syncs once the address is verified.</p>
+        <p class="row"><button class="btn main" id="vdone">I've verified it</button><button class="btn" id="vsend">Send the email again</button><button class="btn" id="vout">Sign out</button></p>
+        <p class="msg" id="amsg" aria-live="polite"></p></div>`;
+      const msg = (t, ok) => acctSay(t, ok);
+      app.querySelector('#vdone').onclick = async () => { try { if (!await Acc.checkVerified()) msg('Not verified yet. Open the link in the email first.', false); } catch (e) { msg(Acc.message(e), false); } };
+      app.querySelector('#vsend').onclick = async e => { e.target.disabled = true; try { await Acc.resendVerification(); msg('Sent. It can take a minute to arrive.', true); } catch (err) { msg(Acc.message(err), false); } setTimeout(() => e.target.isConnected && (e.target.disabled = false), 30000); };
+      app.querySelector('#vout').onclick = () => Acc.signOut();
+      return;
+    }
+    const a = Acc.acct, since = u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleDateString() : '';
+    const syncText = { syncing: 'Syncing…', synced: `Synced ${a.syncedAt ? ago2(a.syncedAt) : ''}`, error: 'Not synced', off: 'Starting…' }[a.sync] || '';
+    app.innerHTML = `<h1>Account</h1>
+      <div class="card acct"><h2>${esc(u.displayName || u.email)}</h2>
+        <p class="small muted">${esc(u.email)} <span class="tag green">✓ Verified</span>${since ? ` · member since ${esc(since)}` : ''}</p>
+        <div class="field"><span>Sync<br><span class="small muted">Flashcards, settings and history, between your devices</span></span>
+          <span><b class="${a.sync === 'error' ? 'no' : ''}">${syncText}</b> <button class="btn small" id="snow">Sync now</button></span></div>
+        ${a.error ? `<p class="msg no">${esc(a.error)}</p>` : ''}
+        <p class="row"><button class="btn" id="sout">Sign out</button></p>
+        <p class="small muted">Signing out keeps a copy of your progress in this browser.</p></div>
+      <div class="card acct"><h2>Account settings</h2>
+        <details><summary>Change name</summary><form class="row" id="fname"><input id="nn" type="text" maxlength="40" value="${esc(u.displayName || '')}" autocomplete="nickname"><button class="btn small">Save</button></form></details>
+        <details><summary>Change email</summary><form id="femail">${field('ne', 'New email', 'email', 'email')}${pw('np1', 'Current password', 'current-password').replace('minlength="8"', '')}<p><button class="btn small">Send a verification link to the new email</button></p></form></details>
+        <details><summary>Change password</summary><form id="fpass">${pw('cp', 'Current password', 'current-password').replace('minlength="8"', '')}${pw('np', 'New password <span class="muted small">(8 or more characters)</span>', 'new-password')}<p><button class="btn small">Change password</button></p></form></details>
+        <details><summary>Delete account</summary><form id="fdel"><p class="small">This deletes your account and the copy of your progress stored online. Progress in this browser stays.</p>${pw('dp', 'Password', 'current-password').replace('minlength="8"', '')}<p><button class="btn danger small">Delete my account</button></p></form></details>
+        <p class="msg" id="amsg" aria-live="polite"></p></div>`;
+    const msg = (t, ok) => acctSay(t, ok), val = id => app.querySelector('#' + id).value;
+    const run = (form, fn, done) => app.querySelector(form).onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+      try { await fn(); if (done) msg(done, true); } catch (err) { msg(Acc.message(err), false); } b.disabled = false; };
+    app.querySelector('#snow').onclick = () => Acc.syncNow().catch(() => {});
+    app.querySelector('#sout').onclick = () => Acc.signOut();
+    run('#fname', () => Acc.setName(val('nn')), 'Name saved.');
+    run('#femail', () => Acc.changeEmail(val('np1'), val('ne')), 'Check the new address for a link. The change happens when you open it.');
+    run('#fpass', () => { if (val('np').length < 8) throw { message: 'Choose a new password of at least 8 characters.' }; return Acc.changePassword(val('cp'), val('np')); }, 'Password changed.');
+    run('#fdel', async () => { if (!confirm('Delete your account and its online copy of your progress? This cannot be undone.')) throw { message: 'Not deleted.' }; await Acc.deleteAccount(val('dp')); }, 'Account deleted.');
+  }
+  draw();
+}
+/** Header link: "Sign in", or the user's name when signed in. */
+function paintAccountLink() {
+  const a = document.getElementById('acct-link'); if (!a) return;
+  const u = Acc.acct.user;
+  a.textContent = u ? (u.displayName || u.email.split('@')[0]).slice(0, 14) : Acc.wasSignedIn() ? 'Account' : 'Sign in';
+  a.title = u ? `Signed in as ${u.email}${u.emailVerified ? '' : ' (not verified yet)'}` : 'Sign in or create an account';
+  a.classList.toggle('warn', !!u && !u.emailVerified);
+}
+
 /* ---------- Router ---------- */
 function route() {
   token++; keys = null; speechSynthesis?.cancel?.();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), account: () => accountPage(arg), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
   const navPage = GAMES.some(x => x[0] === page) ? 'games' : page === 'study' ? '' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
@@ -888,7 +993,7 @@ function route() {
 }
 // A small Japanese name after each page title.
 const JP = { '': '暗記カード', study: '暗記カード', quiz: 'クイズ', games: 'ゲーム', match: 'マッチング', memory: '神経衰弱', wordsearch: '言葉探し', crossword: 'クロスワード',
-  challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', about: '出典', search: '検索' };
+  challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', account: 'アカウント', about: '出典', search: '検索' };
 function jpTitle(page) { const h = app.querySelector(':scope > h1, :scope > .stage > h1:first-child'); if (h && JP[page] && !h.querySelector('.jp-sub')) h.insertAdjacentHTML('beforeend', ` <span class="jp-sub" lang="ja">${JP[page]}</span>`); }
 const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Try reloading the page. If you opened index.html straight from a folder, start the site with start.bat instead.</p></div>`; };
 H.setupPad({ button: document.getElementById('pad-btn'), link });
@@ -900,8 +1005,11 @@ document.addEventListener('keydown', e => {
   if (keys(e)) e.preventDefault();
 });
 addEventListener('hashchange', route);
+// Progress downloaded from the account: redraw with it.
+addEventListener('fude:remote', () => { Pf.apply(); route(); });
 S.init().then(() => {
   Pf.apply();
+  Acc.onChange(paintAccountLink); paintAccountLink(); Acc.boot();
   // Open on the chosen start page (only when the address has no page in it).
   const start = Pf.general().start; if (start !== 'home' && Pf.PAGES[start] && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', '#/' + start);
   route();

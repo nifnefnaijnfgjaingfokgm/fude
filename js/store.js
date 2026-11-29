@@ -1,5 +1,5 @@
 // Data loading, saved progress (localStorage) and flashcard scheduling (see srs.js).
-import * as R from './srs.js?v=20261129130507';
+import * as R from './srs.js?v=20261129143333';
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -30,11 +30,40 @@ function merge(raw) {
   }
   return s;
 }
+const saveHooks = new Set();
+/** Run fn after every save (account sync uses this). Returns a function that removes it. */
+export const onSave = fn => { saveHooks.add(fn); return () => saveHooks.delete(fn); };
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { alert('Your progress could not be saved: browser storage is full or turned off.'); return false; }
+  saveHooks.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  return true;
 }
-export function replaceState(raw) { state = merge(raw); return save(); }
+export function replaceState(raw) { state = merge(raw); for (const id in state.cards) state.cards[id] = R.migrate(state.cards[id]); return save(); }
+/** Progress that came from the account: replace this browser's copy, then let the page redraw. */
+export let loadingRemote = false;
+export function loadRemote(raw) {
+  loadingRemote = true;
+  try { replaceState(raw); } finally { loadingRemote = false; }
+  dispatchEvent(new Event('fude:remote'));
+}
+export const hasProgress = (s = state) => Object.keys(s.cards || {}).length > 0 || Object.keys(s.hist || {}).length > 0 || Object.keys(s.learned || {}).length > 0;
+/** Combine two copies of the progress (this browser's and the account's) when both changed. Settings: this browser's. */
+export function mergeStates(local, remote) {
+  const copy = v => JSON.parse(JSON.stringify(v)), a = merge(copy(local)), b = merge(copy(remote));
+  const t = c => new Date(c?.lastAt || 0).getTime();
+  for (const [id, c] of Object.entries(b.cards)) { const m = a.cards[id]; if (!m || t(c) > t(m) || (t(c) === t(m) && (c.reps || 0) > (m.reps || 0))) a.cards[id] = c; }
+  for (const [d, v] of Object.entries(b.days)) { const m = a.days[d] || {}; a.days[d] = Object.fromEntries([...new Set([...Object.keys(m), ...Object.keys(v)])].map(k => [k, Math.max(+m[k] || 0, +v[k] || 0)])); }
+  for (const [c, h] of Object.entries(b.hist)) { const m = a.hist[c]; if (!m || (h.t || h.lv || 0) > (m.t || m.lv || 0)) a.hist[c] = h; }
+  for (const [c, at] of Object.entries(b.learned)) a.learned[c] = Math.max(a.learned[c] || 0, at);
+  for (const [c, at] of Object.entries(b.marks)) a.marks[c] ??= at;
+  for (const [c, n] of Object.entries(b.notes)) a.notes[c] ??= n;
+  a.quiz = { right: Math.max(a.quiz.right || 0, b.quiz.right || 0), total: Math.max(a.quiz.total || 0, b.quiz.total || 0) };
+  for (const [k, v] of Object.entries(b.games)) if (typeof v === 'number') a.games[k] = Math.max(+a.games[k] || 0, v); else a.games[k] ??= v;
+  const ids = new Set(a.challenge.log.map(x => x.id)); a.challenge.log.push(...b.challenge.log.filter(x => !ids.has(x.id)));
+  a.challenge.cur ||= b.challenge.cur;
+  return a;
+}
 export function resetState() { const keep = state.settings; state = fresh(); state.settings = keep; save(); }
 
 async function get(path) {

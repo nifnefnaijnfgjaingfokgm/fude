@@ -462,3 +462,14 @@ table.info .g1 { color: var(--shu); } table.info .g3 { color: var(--ok); } table
 }
 
 .cell.hinted:not(.done) span { color: var(--ai); }
+
+/* ---------- Account ---------- */
+nav .acct-link { margin-left: auto; }
+nav .acct-link.warn::after { content: ' !'; color: var(--shu); font-weight: 800; }
+.acct { max-width: 34rem; }
+.acct form .field { grid-template-columns: 1fr minmax(10rem, 16rem); }
+.acct input[type=email], .acct input[type=password], .acct input[type=text] { width: 100%; }
+.acct details { border-top: 1px solid var(--line); padding: .6rem 0; }
+.acct details summary { cursor: pointer; font-weight: 600; }
+.acct details form { margin-top: .6rem; }
+.acct .no { color: var(--shu); }

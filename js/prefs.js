@@ -1,6 +1,6 @@
 // General and appearance preferences. They are applied to <html> as data attributes and CSS
 // variables, so every page picks them up without re-rendering.
-import * as S from './store.js?v=20261129130507';
+import * as S from './store.js?v=20261129143333';
 
 export const THEMES = { system: 'Ocean (follows my device)', ocean: 'Ocean · shallows (light)', deepsea: 'Ocean · deep sea (dark)', light: 'Paper (plain light)', dark: 'Ink (plain dark)', sepia: 'Sepia (warm paper)', black: 'Black (for OLED screens)', contrast: 'High contrast' };
 // Accent colour: [for light themes, for dark themes]
@@ -41,6 +41,6 @@ export function apply() {
   root.style.fontSize = `${Math.min(140, Math.max(80, +L.text || 100))}%`;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', ai);
   // Menu: show only the chosen items (Settings always stays, so it can't be lost).
-  document.querySelectorAll('nav a').forEach(el => { const id = el.hash.slice(2) || 'home'; el.hidden = id !== 'settings' && !G.nav.includes(id); });
+  document.querySelectorAll('nav a').forEach(el => { const id = el.hash.slice(2) || 'home'; el.hidden = id !== 'settings' && id !== 'account' && !G.nav.includes(id); });
 }
 dark.addEventListener('change', apply);
