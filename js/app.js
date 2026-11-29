@@ -1,0 +1,492 @@
+import * as S from './store.js';
+import * as D from './draw.js';
+import * as G from './games.js';
+import * as M from './match.js';
+import * as P from './puzzles.js';
+import * as H from './handwrite.js';
+import * as C from './challenge.js';
+const { data, esc } = S;
+const app = document.getElementById('app'), qInput = document.getElementById('q');
+let keys = null, token = 0;
+
+const ruby = parts => parts.map(([t, r]) => r ? `<ruby>${esc(t)}<rt>${esc(r)}</rt></ruby>` : esc(t)).join('');
+const link = c => `#/k/${encodeURIComponent(c)}`;
+const tile = (c, cls = '') => `<a class="tile ${S.status(c)} ${cls}" lang="ja" href="${link(c)}" title="${esc(data.by.get(c)?.m[0] || '')}">${esc(c)}</a>`;
+const say = t => `<button class="icon" data-say="${esc(t)}" aria-label="Listen to ${esc(t)}">🔊</button>`;
+const readings = k => `<dl class="read"><dt>On</dt><dd lang="ja">${k.on.map(r => `<span>${esc(r)}</span>`).join('') || '—'}</dd>
+  <dt>Kun</dt><dd lang="ja">${k.kun.map(r => `<span>${esc(r)}</span>`).join('') || '—'}</dd></dl>`;
+const wordList = ws => `<ul class="words">${ws.map(w => `<li><span class="w" lang="ja">${ruby(w.u)}</span>
+  <span>${esc(w.g.join(' / '))} <span class="muted small">${esc(w.p)}</span></span>${say(w.r)}</li>`).join('')}</ul>`;
+const chip = c => {
+  const inLevel = data.by.has(c), [m, lv] = data.aux[c] || [data.by.get(c)?.m[0] || '', ''];
+  const body = `<b lang="ja">${esc(c)}</b><small>${esc(m)}${lv && !inLevel ? ` · ${lv}` : ''}</small>`;
+  return inLevel ? `<a class="chip" href="${link(c)}">${body}</a>` : `<span class="chip">${body}</span>`;
+};
+
+/* ---------- Today ---------- */
+function home() {
+  const due = S.dueCards().length, fresh = S.newCards().length, t = S.state.days[S.dayKey()] || { r: 0 };
+  const known = data.kanji.filter(k => S.status(k.c) === 'known').length;
+  const learning = data.kanji.filter(k => S.status(k.c) === 'learning').length, total = data.kanji.length;
+  const q = S.state.quiz, cells = [], d = new Date(); d.setDate(d.getDate() - 7 * 25 - d.getDay());
+  for (let i = 0; i < 7 * 26; i++, d.setDate(d.getDate() + 1)) {
+    const n = S.state.days[S.dayKey(d)]?.r || 0;
+    cells.push(`<i class="${d > new Date() ? 'future' : n ? n < 15 ? 'l1' : n < 50 ? 'l2' : 'l3' : ''}" title="${S.dayKey(d)}: ${n} reviews"></i>`);
+  }
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + i + 1); const a = +x, b = a + 864e5;
+    return [x.toLocaleDateString('en', { weekday: 'short' }), Object.entries(S.state.cards).filter(([id, c]) => data.by.has(id.slice(2)) && S.dueOf(c) >= a && S.dueOf(c) < b).length];
+  });
+  app.innerHTML = `<h1>Today</h1>
+  <div class="stats">
+    <div class="stat"><b id="st-due">${due}</b>reviews due</div><div class="stat"><b id="st-new">${fresh}</b>new kanji ready</div>
+    <div class="stat"><b id="st-streak">${S.streak()}</b>day streak</div><div class="stat"><b id="st-done">${t.r}</b>reviews today</div>
+    <div class="stat"><b>${q.total ? Math.round(q.right / q.total * 100) + '%' : '—'}</b>quiz accuracy</div>
+  </div>
+  <div class="card row"><a class="btn main" href="#/study">${due + fresh ? 'Start studying' : 'Nothing due right now'}</a>
+    <a class="btn" href="#/challenge">Take a challenge</a><a class="btn" href="#/quiz">Take a quiz</a><a class="btn" href="#/games">Games</a><a class="btn" href="#/draw">Practice writing</a></div>
+  <div class="card"><h2>Study set${S.studySets().length > 1 ? 's' : ''}: ${esc(S.setsLabel())} <a class="small" href="#/sets" style="font-weight:400;margin-left:.5rem">Change</a></h2>
+    ${(() => { const ks = S.studyKanji(), p = S.progressOf(ks), shown = ks.filter(k => S.status(k.c) !== 'known').slice(0, 46); return `<div class="tiles setkanji">${shown.map(k => `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)}" lang="ja" href="${link(k.c)}">${esc(k.c)}</a>`).join('')}</div>
+      <p class="small muted">${ks.length > shown.length ? `Showing ${shown.length} of ${ks.length} kanji not yet known. ` : ''}${p.known} known · ${p.learning} learning · ${p.fresh} not started. New flashcards come from here first.</p>`; })()}</div>
+  <div class="card"><h2>All levels</h2>
+    <div class="bar" role="img" aria-label="${known} known, ${learning} learning, of ${total}"><i class="a" style="width:${known / total * 100}%"></i><i class="b" style="width:${learning / total * 100}%"></i></div>
+    <p class="small muted">${known} known (memory expected to last 3+ weeks) · ${learning} learning · ${total - known - learning} not started</p></div>
+  <div class="grid2"><div class="card"><h2>Last 26 weeks</h2><div class="heat">${cells.join('')}</div></div>
+  <div class="card"><h2>Coming up</h2>${week.map(([n, c]) => `<div class="row" style="justify-content:space-between"><span>${n}</span><span class="muted">${c} review${c === 1 ? '' : 's'}</span></div>`).join('')}</div></div>`;
+}
+
+/* ---------- Kanji page ---------- */
+/* ---------- Kanji history ---------- */
+const ago = ts => {
+  const h = (Date.now() - ts) / 36e5;
+  return h < 1 ? 'just now' : h < 24 ? `${Math.round(h)} h ago` : h < 48 ? 'yesterday' : h < 24 * 60 ? `${Math.round(h / 24)} days ago` : new Date(ts).toLocaleDateString();
+};
+const pct = (r, n) => n ? `${Math.round(r / n * 100)}%` : '—';
+const rateBar = (r, n) => `<span class="rate" role="img" aria-label="${pct(r, n)} correct"><i style="width:${n ? r / n * 100 : 0}%"></i></span>`;
+function historyCard(c) {
+  const h = S.historyOf(c), rc = S.state.cards['r:' + c], wc = S.state.cards['w:' + c];
+  const cardLine = (card, what) => card ? `<li>${what}: next review ${S.dueOf(card) <= Date.now() ? '<b>due now</b>' : 'in ' + S.span(S.dueOf(card) - Date.now())},
+    memory expected to last about ${S.span((card.stability || 0) * 864e5)}${card.lapses ? `, forgotten ${card.lapses} time${card.lapses === 1 ? '' : 's'}` : ''}</li>` : '';
+  const cards = rc || wc ? `<ul class="small plain">${cardLine(rc, 'Reading card')}${cardLine(wc, 'Writing card')}</ul>` : '<p class="small muted">Not in your flashcards yet.</p>';
+  if (!h || !h.seen) return `<div class="card"><h2>Your history</h2><p class="muted">You haven't practised this kanji in any exercise yet.${h?.v ? ` You've opened this page ${h.v} time${h.v === 1 ? '' : 's'}.` : ''}</p>${cards}</div>`;
+  const rows = Object.entries(S.MODES).filter(([m]) => h.x[m]).map(([m, name]) => { const [n, r] = h.x[m];
+    return `<tr><td>${name}</td><td>${n}</td><td>${r}</td><td>${n - r}</td><td>${rateBar(r, n)} ${pct(r, n)}</td></tr>`; }).join('');
+  return `<div class="card"><h2>Your history</h2>
+    <div class="stats mini"><div class="stat"><b>${h.seen}</b>times practised</div><div class="stat"><b>${pct(h.right, h.seen)}</b>success rate</div>
+      <div class="stat"><b>${ago(h.f)}</b>first practised</div><div class="stat"><b>${ago(h.t)}</b>last practised</div>${h.v ? `<div class="stat"><b>${h.v}</b>page views</div>` : ''}</div>
+    <table class="hist"><thead><tr><th>Exercise</th><th>Seen</th><th>Right</th><th>Wrong</th><th>Success</th></tr></thead><tbody>${rows}</tbody></table>
+    ${cards}
+    <h3>Recent activity</h3><ol class="recent">${h.e.slice().reverse().slice(0, 10).map(([t, m, ok]) => `<li class="${ok ? 'ok' : 'no'}"><span aria-hidden="true">${ok ? '✓' : '✗'}</span> ${S.MODES[m]} <span class="muted small">${ago(t)}</span><span class="sr">${ok ? ', right' : ', wrong or with help'}</span></li>`).join('')}</ol>
+    <p class="small muted">"Right" means answered without mistakes or help, such as hints or reveals.</p></div>`;
+}
+
+async function kanjiPage(c) {
+  const k = data.by.get(c);
+  if (!k) { app.innerHTML = `<h1 lang="ja">${esc(c)}</h1><p>This kanji isn't one of the JLPT kanji on this site.</p>`; return; }
+  const me = token, [det, strokes, sents] = await Promise.all([S.load('details'), S.load('strokes'), S.load('sentences')]);
+  if (me !== token) return;
+  const d = det[c], i = data.kanji.indexOf(k), prev = data.kanji[i - 1], next = data.kanji[i + 1], st = S.status(c);
+  S.viewed(c);
+  const look = data.kanji.filter(o => o !== k).map(o => [o.c, o.k.filter(p => k.k.includes(p)).length / new Set([...o.k, ...k.k]).size || 0])
+    .filter(x => x[1] >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
+  const hi = html => html.replaceAll(c, `<mark>${c}</mark>`);
+  app.innerHTML = `<div class="card hero"><div id="box"></div><div>
+      <p class="meanings">${esc(k.m.join(', '))}</p>${readings(k)}
+      <p class="row"><span class="tag">${esc(k.lv || '')}</span>${data.setOf.get(k.c) ? `<a class="tag" href="#/sets/${data.setOf.get(k.c).id}">Set ${data.setOf.get(k.c).n}</a>` : ''}<span class="tag">${k.s} strokes</span>
+        ${k.g ? `<span class="tag">${k.g <= 6 ? 'School grade ' + k.g : k.g === 8 ? 'Jōyō (secondary)' : 'Name kanji'}</span>` : ''}
+        ${k.f ? `<span class="tag">Newspaper rank ${k.f}</span>` : ''}
+        <span class="tag ${st === 'known' ? 'green' : st === 'learning' ? '' : 'red'}">${st === 'new' ? 'not started' : st}</span></p>
+      <p class="row"><button class="btn" id="anim">▶ Stroke order</button><a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a>
+        ${st === 'new' ? '<button class="btn main" id="add">Add to flashcards</button>' : ''}</p></div></div>
+  ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
+  ${historyCard(c)}
+  ${d.fam ? `<div class="card"><h2>Sound family: <span lang="ja">${esc(d.fam[0])} → ${esc(d.fam[1])}</span></h2>
+     <p class="small muted">These share a part with this kanji and can also be read <span lang="ja">${esc(d.fam[1])}</span>.</p><div class="chips">${d.fam[2].map(chip).join('')}</div></div>` : ''}
+  ${look.length ? `<div class="card"><h2>Easy to confuse with</h2><div class="chips">${look.map(chip).join('')}</div></div>` : ''}
+  <div class="card"><h2>Words</h2>${d.w.length ? wordList(d.w) : '<p class="muted">No common words. This kanji is mostly used in names.</p>'}</div>
+  <div class="card" id="sents"><div class="row" style="justify-content:space-between"><h2>Sentences</h2><button class="btn small" id="furi"></button></div>
+    ${d.x.length ? '<p class="small muted">Select an underlined word for its meaning. Furigana is generated automatically and can be wrong.</p>' : '<p class="muted">No example sentences for this kanji.</p>'}
+    ${d.x.map(id => { const s = sents[id], plain = s.j.map(t => typeof t === 'string' ? t : t[0].map(p => p[0]).join('')).join('');
+      return `<div class="sent"><div class="jp" lang="ja">${s.j.map(t => typeof t === 'string' ? hi(esc(t)) : `<button data-gloss="${esc(`${t[1]}（${t[2]}）: ${t[3]}`)}">${hi(ruby(t[0]))}</button>`).join('')}${say(plain)}</div>
+      <div>${esc(s.e)}</div><div class="gloss" aria-live="polite"></div></div>`; }).join('')}</div>
+  <div class="row" style="justify-content:space-between">${prev ? `<a class="btn" lang="ja" href="${link(prev.c)}">← ${esc(prev.c)}</a>` : '<span></span>'}${next ? `<a class="btn" lang="ja" href="${link(next.c)}">${esc(next.c)} →</a>` : ''}</div>`;
+  const svg = D.makeBox(`Stroke order for ${c}`); app.querySelector('#box').append(svg); D.drawStatic(svg, strokes[c], true);
+  app.querySelector('#anim').onclick = () => D.animate(svg, strokes[c]);
+  app.querySelector('#add')?.addEventListener('click', () => { S.addToStudy(c); kanjiPage(c); });
+  const box = app.querySelector('#sents'), furi = app.querySelector('#furi');
+  const paint = () => { box.classList.toggle('hide-furi', !S.state.settings.furigana); furi.textContent = S.state.settings.furigana ? 'Hide furigana' : 'Show furigana'; };
+  furi.onclick = () => { S.state.settings.furigana = !S.state.settings.furigana; S.save(); paint(); }; paint();
+  box.onclick = e => { const b = e.target.closest('[data-gloss]'); if (!b) return;
+    const s = b.closest('.sent'); s.querySelectorAll('.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); s.querySelector('.gloss').textContent = b.dataset.gloss; };
+}
+
+/* ---------- Browse and search ---------- */
+function browse() {
+  const parts = [...new Set(data.kanji.flatMap(k => k.k))], count = p => data.kanji.filter(k => k.k.includes(p)).length;
+  parts.sort((a, b) => count(b) - count(a));
+  const sel = new Set(); let show = 'all', sort = 'freq';
+  app.innerHTML = `<h1>Browse all kanji</h1><div class="card"><h2>Find by parts</h2><div class="tiles parts" id="parts"></div></div>
+   <div class="card"><div class="row" style="margin-bottom:.9rem"><label>Show <select id="show" style="width:auto"><option value="all">all</option><option value="new">not started</option><option value="learning">learning</option><option value="known">known</option></select></label>
+   <label>Sort by <select id="sort" style="width:auto"><option value="freq">most used</option><option value="s">stroke count</option></select></label><span class="muted" id="n"></span></div><div class="tiles" id="list"></div></div>`;
+  const paint = () => {
+    let l = data.kanji.filter(k => [...sel].every(p => k.k.includes(p)) && (show === 'all' || S.status(k.c) === show));
+    const live = new Set(l.flatMap(k => k.k));
+    if (sort === 's') l = [...l].sort((a, b) => a.s - b.s);
+    app.querySelector('#list').innerHTML = l.map(k => tile(k.c)).join('') || '<p class="muted" style="grid-column:1/-1">Nothing matches.</p>';
+    app.querySelector('#n').textContent = `${l.length} kanji`;
+    app.querySelector('#parts').innerHTML = parts.map(p => `<button class="tile sm ${sel.has(p) ? 'sel' : ''}" lang="ja" data-p="${esc(p)}" aria-pressed="${sel.has(p)}" ${live.has(p) || sel.has(p) ? '' : 'disabled'}>${esc(p)}</button>`).join('');
+  };
+  app.querySelector('#parts').onclick = e => { const p = e.target.dataset.p; if (!p) return; sel.has(p) ? sel.delete(p) : sel.add(p); paint(); app.querySelector(`[data-p="${CSS.escape(p)}"]`)?.focus(); };
+  app.querySelector('#show').onchange = e => { show = e.target.value; paint(); };
+  app.querySelector('#sort').onchange = e => { sort = e.target.value; paint(); };
+  paint();
+}
+
+export async function search(q) {
+  q = q.trim(); const det = await S.load('details'), low = q.toLowerCase();
+  const romaji = /^[a-z\-' ]+$/i.test(q), toH = s => wanakana.toHiragana(s.replace(/[.\-]/g, ''), { passRomaji: false });
+  const kana = romaji ? wanakana.toHiragana(low.replace(/ /g, '')) : toH(q), isKana = wanakana.isHiragana(kana);
+  const word = new RegExp(`\\b${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), kanjiHits = [], words = new Map();
+  for (const k of data.kanji) {
+    let s = 0;
+    if (q.includes(k.c)) s = 100;
+    if (romaji) { if (k.m.some(m => m.toLowerCase() === low)) s = Math.max(s, 80); else if (k.m.some(m => word.test(m))) s = Math.max(s, 40); }
+    if (isKana) { const rs = [...k.on, ...k.kun];
+      if (rs.some(r => toH(r) === kana || toH(r.split('.')[0]) === kana)) s = Math.max(s, 70); }
+    if (s) kanjiHits.push([s, k]);
+    for (const w of det[k.c].w) {
+      if (words.has(w.w)) continue;
+      let t = 0;
+      if (w.w === q) t = 100; else if (!romaji && !wanakana.isKana(q) && w.w.includes(q)) t = 60;
+      if (isKana && toH(w.r) === kana) t = Math.max(t, 90); else if (isKana && kana.length > 1 && toH(w.r).startsWith(kana)) t = Math.max(t, 45);
+      if (romaji && low.length > 1 && w.g.some(g => word.test(g))) t = Math.max(t, 50);
+      if (t) words.set(w.w, [t + w.c * 5, w]);
+    }
+  }
+  const order = l => l.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  return { kanji: order(kanjiHits).slice(0, 60), words: order([...words.values()]).slice(0, 40) };
+}
+async function searchPage(q) {
+  qInput.value = q; const me = token, r = await search(q); if (me !== token) return;
+  app.innerHTML = `<h1>Results for “${esc(q)}”</h1>
+   <div class="card"><h2>Kanji (${r.kanji.length})</h2>${r.kanji.length ? `<div class="chips">${r.kanji.map(k => chip(k.c)).join('')}</div>` : `<p class="muted">No kanji match.</p>`}</div>
+   <div class="card"><h2>Words (${r.words.length})</h2>${r.words.length ? wordList(r.words) : '<p class="muted">No words match.</p>'}</div>`;
+}
+
+/* ---------- Drawing ---------- */
+async function drawPage(c) {
+  const me = token, strokes = await S.load('strokes'); if (me !== token) return;
+  // "Next kanji" picks from your study sets.
+  const pool = G.poolFor('study');
+  const pick = () => pool[Math.random() * pool.length | 0].c;
+  if (!data.by.has(c)) c = pick();
+  const k = data.by.get(c); let guide = true;
+  app.innerHTML = `<div class="stage"><h1>Practice writing</h1><p class="meanings">${esc(k.m.slice(0, 3).join(', '))}</p><p class="muted" lang="ja">${esc([...k.on, ...k.kun].slice(0, 5).join('、'))}</p>
+    <div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>
+    <div class="row" style="justify-content:center"><button class="btn" id="guide" aria-pressed="true">Show outline</button><button class="btn" id="hint">Hint</button>
+    <button class="btn" id="watch">Watch</button><button class="btn" id="again">Start over</button><button class="btn main" id="next">Next kanji</button></div>
+    <p class="small"><a href="${link(c)}">Open the page for <span lang="ja">${esc(c)}</span></a></p></div>`;
+  const svg = D.makeBox('Drawing area'); app.querySelector('#box').append(svg);
+  const msg = app.querySelector('#msg'), begin = () => D.practice(svg, strokes[c], { guide, onMessage: (t, ok) => S.tell(msg, t, ok), onDone: r => S.record(c, 'draw', !r.mistakes && !r.hints) });
+  let p = begin();
+  app.querySelector('#guide').onclick = e => { guide = !guide; e.target.setAttribute('aria-pressed', guide); p = begin(); };
+  app.querySelector('#hint').onclick = () => p.hint();
+  app.querySelector('#again').onclick = () => p = begin();
+  app.querySelector('#watch').onclick = async () => { await D.animate(svg, strokes[c]); if (svg.isConnected) p = begin(); };
+  app.querySelector('#next').onclick = () => { let n; do n = pick(); while (n === c && pool.length > 1); location.hash = `#/draw/${encodeURIComponent(n)}`; };
+}
+
+/* ---------- Flashcards ---------- */
+async function study() {
+  const me = token, [det, strokes] = await Promise.all([S.load('details'), S.load('strokes')]); if (me !== token) return;
+  let done = 0;
+  const nextId = () => S.dueCards()[0] || S.newCards()[0] || S.nextLearningDue();
+  const show = () => {
+    if (me !== token) return;
+    const id = nextId(); keys = null;
+    if (!id) { app.innerHTML = `<div class="stage card"><h1>All done for now</h1><p>${done} review${done === 1 ? '' : 's'} this session.</p>${S.unstarted().length
+        ? '<p class="muted">Want more new kanji? Raise the daily limit in settings, or add one from its page.</p>'
+        : `<p class="muted">You've started every kanji in your study sets (${esc(S.setsLabel())}). Add more sets to get new kanji.</p>`}
+      <a class="btn main" href="#/">Back to today</a> ${S.unstarted().length ? '<a class="btn" href="#/settings">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
+    const c = id.slice(2), k = data.by.get(c), write = id[0] === 'w', isNew = !S.state.cards[id] || !S.state.cards[id].reps && !S.state.cards[id].stability;
+    const left = S.dueCards().length + S.newCards().length;
+    app.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="muted small">${left} left</span></p>
+      ${write ? `<p class="big en">${esc(k.m.slice(0, 3).join(', '))}</p><p lang="ja" class="muted">${esc([...k.on, ...k.kun].slice(0, 4).join('、'))}</p><div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>`
+        : `<p class="big" lang="ja">${esc(c)}</p><p class="muted">What does it mean, and how is it read?</p>`}
+      <div id="back"><button class="btn main" id="flip">Show answer <kbd>Space</kbd></button></div></div>`;
+    let svg;
+    if (write) { const msg = app.querySelector('#msg'); svg = D.makeBox('Drawing area'); app.querySelector('#box').append(svg);
+      D.practice(svg, strokes[c], { guide: false, onMessage: (t, ok) => S.tell(msg, t, ok), onDone: () => flip() }); }
+    const grade = g => { S.review(id, g); done++; show(); };
+    let flipped = false;
+    function flip() {
+      if (flipped) return; flipped = true;
+      const p = S.preview(id);
+      app.querySelector('#back').innerHTML = `<p class="meanings">${esc(k.m.join(', '))}</p>
+        <div style="text-align:left">${readings(k)}${wordList(det[c].w.slice(0, 3))}</div>
+        <div class="grades">${['Again', 'Hard', 'Good', 'Easy'].map((n, i) => `<button class="btn" data-g="${i + 1}">${n} <kbd>${i + 1}</kbd><small>${S.span(p[i + 1])}</small></button>`).join('')}</div>
+        <p class="small"><a href="${link(c)}">Full page</a></p>`;
+      if (svg) { svg.onpointerdown = null; app.querySelector('#msg').textContent = ''; D.drawStatic(svg, strokes[c], true); svg.style.width = '11rem'; }
+      app.querySelector('.grades').scrollIntoView({ block: 'nearest' });
+      app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => grade(+b.dataset.g));
+      keys = e => { if ('1234'.includes(e.key)) grade(+e.key); else if (e.key === ' ') grade(3); else return false; return true; };
+    }
+    app.querySelector('#flip').onclick = flip;
+    keys = e => e.key === ' ' || e.key === 'Enter' ? (flip(), true) : false;
+  };
+  show();
+}
+
+/* ---------- Quiz ---------- */
+export function makeQuestion(type, k, det) {
+  // Wrong answers come from the same level, so an N1 quiz only shows N1 kanji and words.
+  const others = S.shuffle(data.kanji.filter(o => o !== k && o.lv === k.lv));
+  const uniq = (answer, list) => { const out = []; for (const x of list) if (x && x !== answer && !out.includes(x)) { out.push(x); if (out.length === 3) break; } return S.shuffle([answer, ...out]); };
+  const overlap = o => o.k.filter(p => k.k.includes(p)).length;
+  const meaning = o => o.m.slice(0, 2).join(', '), clash = o => o.m.some(m => k.m.includes(m));
+  if (type === 'meaning') return { prompt: k.c, cls: 'big', ask: 'What does this kanji mean?', answer: meaning(k), choices: uniq(meaning(k), others.filter(o => !clash(o)).map(meaning)) };
+  if (type === 'kanji') return { prompt: k.m.slice(0, 3).join(', '), cls: 'big en', ask: 'Which kanji is it?', answer: k.c, jp: true,
+    choices: uniq(k.c, others.filter(o => !clash(o)).sort((a, b) => overlap(b) - overlap(a)).slice(0, 6).sort(() => Math.random() - .5).map(o => o.c)) };
+  const ws = S.gameWords(k.c, det); if (!ws.length) return makeQuestion('meaning', k, det);
+  const w = ws[Math.random() * Math.min(5, ws.length) | 0];
+  const all = others.slice(0, 250).flatMap(o => det[o.c].w).filter(x => x.w !== w.w && x.w.length === w.w.length).map(x => x.r);
+  const near = r => (r[0] === w.r[0]) + (r.slice(-2) === w.r.slice(-2)) * 2 - Math.abs(r.length - w.r.length) * 0.5;
+  return { prompt: w.w, cls: 'big word', jpPrompt: true, ask: `How is this read? (${w.g[0]})`, answer: w.r, jp: true, choices: uniq(w.r, all.sort((a, b) => near(b) - near(a))) };
+}
+async function quiz() {
+  const me = token, det = await S.load('details'); if (me !== token) return;
+  const studying = data.kanji.filter(k => S.status(k.c) !== 'new');
+  app.innerHTML = `<div class="stage card" style="text-align:left"><h1>Quiz</h1>
+    <div class="field"><label for="qt">Question type</label><select id="qt"><option value="mix">Mixed</option><option value="meaning">Meaning</option><option value="reading">Word reading</option><option value="kanji">Pick the kanji</option></select></div>
+    ${G.poolSelect(4, 'qp')}
+    ${G.countField('Questions', S.countDefault('quiz'), 200, 1)}
+    <p><button class="btn main" id="go">Start</button></p></div>`;
+  app.querySelector('#go').onclick = () => {
+    const v = id => app.querySelector(id).value, type = v('#qt'), p = v('#qp');
+    const pool = G.poolFor(p);
+    const n = G.readCount(app, S.countDefault('quiz'), 200, 1);
+    // A set smaller than the question count goes round again, never asking the same kanji twice in a row.
+    const list = [];
+    while (list.length < n) { let round = S.shuffle(pool); if (round.length > 1 && round[0] === list.at(-1)) round.push(round.shift()); list.push(...round); }
+    list.length = n;
+    const missed = []; let i = 0, right = 0;
+    const ask = () => {
+      if (me !== token) return;
+      if (i === list.length) { keys = null; app.innerHTML = `<div class="stage card"><h1>${right} of ${list.length} correct</h1>${missed.length ? `<p>Worth another look:</p><div class="tiles">${missed.map(c => tile(c)).join('')}</div>` : '<p>No mistakes.</p>'}
+        <p><a class="btn main" href="#/quiz" id="more">Another quiz</a></p></div>`; app.querySelector('#more').onclick = e => { e.preventDefault(); route(); }; return; }
+      const k = list[i], q = makeQuestion(type === 'mix' ? ['meaning', 'reading', 'kanji'][Math.random() * 3 | 0] : type, k, det); let answered = false;
+      app.innerHTML = `<div class="stage card"><p class="muted small">${i + 1} of ${list.length} · ${right} correct</p><p class="${q.cls}" ${q.cls === 'big en' ? '' : 'lang="ja"'}>${esc(q.prompt)}</p><p>${esc(q.ask)}</p>
+        <div class="choices ${q.jp ? 'jp' : ''}">${q.choices.map((c, n) => `<button class="btn" data-n="${n}"><kbd class="key" aria-hidden="true">${n + 1}</kbd><span ${q.jp ? 'lang="ja"' : ''}>${esc(c)}</span></button>`).join('')}</div>
+        <p class="small muted keys-tip">Press <kbd>1</kbd>–<kbd>${q.choices.length}</kbd> to pick an answer.</p><div id="after" aria-live="polite"></div></div>`;
+      const btns = [...app.querySelectorAll('[data-n]')];
+      const answer = n => {
+        if (answered || !btns[n]) return; answered = true;
+        const ok = q.choices[n] === q.answer; S.record(k.c, 'quiz', ok); S.state.quiz.total++; if (ok) { right++; S.state.quiz.right++; } else if (!missed.includes(k.c)) missed.push(k.c); S.save();
+        btns.forEach((b, j) => { b.disabled = true; if (q.choices[j] === q.answer) b.classList.add('right'); else if (j === n) b.classList.add('wrong'); });
+        app.querySelector('#after').innerHTML = `<p class="msg ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : 'Not quite'}: <span lang="ja">${esc(k.c)}</span> ${esc(k.m.slice(0, 3).join(', '))}</p><button class="btn main" id="nx">Next <kbd>Space</kbd></button>`;
+        app.querySelector('#nx').onclick = () => { i++; ask(); };
+      };
+      btns.forEach((b, n) => b.onclick = () => answer(n));
+      keys = e => { if (!answered && '1234'.includes(e.key)) answer(+e.key - 1); else if (answered && (e.key === ' ' || e.key === 'Enter')) { i++; ask(); } else return false; return true; };
+    };
+    ask();
+  };
+}
+
+/* ---------- Settings and about ---------- */
+function settings() {
+  const s = S.state.settings;
+  app.innerHTML = `<h1>Settings and backup</h1><div class="card">
+    <div class="field"><label for="npd">New kanji per day</label><input type="number" id="npd" min="0" max="100" value="${+s.newPerDay}"></div>
+    <div class="field"><label for="ret">Target recall<br><span class="small muted">Higher means more reviews</span></label><select id="ret">${[.8, .85, .9, .95].map(v => `<option value="${v}" ${v === s.retention ? 'selected' : ''}>${v * 100}%</option>`).join('')}</select></div>
+    <div class="field"><label for="wr">Writing cards<br><span class="small muted">Added once you can read a kanji</span></label><select id="wr"><option value="1" ${s.writing ? 'selected' : ''}>On</option><option value="" ${s.writing ? '' : 'selected'}>Off</option></select></div>
+    <div class="field"><span>Study sets</span><span><b>${esc(S.setsLabel())}</b> · <a href="#/sets">Change</a></span></div></div>
+   <div class="card" id="defaults"><h2>Defaults</h2><p class="muted small">How many each mode starts with. You can still change the number before each game.</p>
+    ${Object.entries(S.COUNTS).map(([m, c]) => `<div class="field"><label for="d-${m}">${c.label} <span class="muted small">(${c.unit})</span></label>
+      <span class="count"><input type="number" id="d-${m}" data-mode="${m}" min="${c.min}" max="${c.max}" step="1" inputmode="numeric" value="${S.countDefault(m)}" aria-describedby="d-${m}-r"><span class="muted small" id="d-${m}-r">${c.min} to ${c.max}</span></span></div>`).join('')}
+    <p class="row"><button class="btn small" id="dreset">Reset to the starting defaults</button></p><p class="msg" id="dmsg" aria-live="polite"></p></div>
+   <div class="card"><h2>Backup</h2><p>Progress is saved only in this browser. Clearing browsing data erases it, so save a backup now and then.</p>
+    <p class="row"><button class="btn" id="ex">Save a backup file</button><label class="btn">Restore from a file<input type="file" id="im" accept=".json,application/json" hidden></label><button class="btn danger" id="rs">Erase all progress</button></p><p class="msg" id="msg" aria-live="polite"></p></div>`;
+  const $ = id => app.querySelector(id), msg = t => $('#msg').textContent = t;
+  $('#npd').onchange = e => { s.newPerDay = Math.min(100, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = s.newPerDay; S.save(); };
+  $('#ret').onchange = async e => { s.retention = +e.target.value; S.save(); await S.makeScheduler(); };
+  $('#wr').onchange = e => { s.writing = !!e.target.value; S.save(); };
+  const dIn = [...app.querySelectorAll('[data-mode]')], dmsg = $('#dmsg');
+  dIn.forEach(i => i.onchange = () => { const m = i.dataset.mode, c = S.COUNTS[m], n = S.setCountDefault(m, i.value); const fixed = String(n) !== i.value.trim(); i.value = n;
+    S.tell(dmsg, fixed ? `${c.label} must be ${c.min} to ${c.max}, so it's set to ${n}.` : `${c.label} now starts with ${n} ${c.unit}.`, !fixed); });
+  $('#dreset').onclick = () => { s.counts = {}; S.save(); dIn.forEach(i => i.value = S.countDefault(i.dataset.mode)); S.tell(dmsg, 'Back to the starting defaults.', true); };
+  $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.state)], { type: 'application/json' })); a.download = `fude-backup-${S.dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('#im').onchange = async e => {
+    try { const raw = JSON.parse(await e.target.files[0].text()); if (!raw.cards || !raw.settings) throw 0;
+      if (!confirm('Replace the progress in this browser with the backup?')) return;
+      S.replaceState(raw); location.reload(); } catch { msg('That file is not a Fude backup.'); } };
+  $('#rs').onclick = () => { if (confirm('Erase all flashcard and quiz progress? This cannot be undone.')) { S.resetState(); msg('Progress erased.'); } };
+}
+function about() {
+  const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+  app.innerHTML = `<h1>Data sources and licenses</h1><div class="card"><ul>
+   <li>Kanji, vocabulary and component data come from KANJIDIC2, JMdict and KRADFILE, the property of the ${a('https://www.edrdg.org/', 'Electronic Dictionary Research and Development Group')}, used under the Group's ${a('https://www.edrdg.org/edrdg/licence.html', 'licence')} (CC BY-SA 4.0).</li>
+   <li>Stroke data comes from ${a('https://kanjivg.tagaini.net/', 'KanjiVG')} © Ulrich Apel, ${a('https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY-SA 3.0')}.</li>
+   <li>Example sentences come from the Tanaka Corpus, maintained by the ${a('https://tatoeba.org/', 'Tatoeba')} project, ${a('https://creativecommons.org/licenses/by/2.0/fr/', 'CC BY 2.0 FR')}.</li>
+   <li>JLPT levels come from ${a('https://github.com/davidluzgouveia/kanji-data', 'kanji-data')} (MIT). There is no official JLPT kanji list, so levels are a community estimate.</li>
+   <li>Scheduling uses ${a('https://github.com/open-spaced-repetition/ts-fsrs', 'ts-fsrs')} (MIT). Kana conversion uses ${a('https://wanakana.com/', 'WanaKana')} (MIT).</li></ul>
+   <p class="muted">The data was filtered and reformatted for this site. The adapted CC BY-SA data in <code>site/data</code> stays under the same licenses.</p></div>`;
+}
+
+/* ---------- Study sets: a wheel of every level, each ring cut into small sets ---------- */
+function sets(arg) {
+  const levels = S.setLevels(), mine = S.studySets(), has = set => mine.includes(set);
+  let view = S.getSet(arg) || mine[0];
+  const R0 = 13, R1 = 98, ringW = (R1 - R0) / levels.length, GAP = 1.4;
+  const pt = (r, a) => `${(r * Math.cos(a)).toFixed(2)},${(r * Math.sin(a)).toFixed(2)}`;
+  const sector = (r0, r1, a0, a1) => `M${pt(r1, a0)}A${r1},${r1} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(r1, a1)}L${pt(r0, a1)}A${r0},${r0} 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${pt(r0, a0)}Z`;
+  const share = set => { const p = S.progressOf(set.kanji); return (p.known + p.learning * 0.4) / p.total; };
+  // Alternate shades so neighbouring sets stay distinct before any progress shows.
+  const fill = set => has(set) ? 'var(--shu)' : `color-mix(in srgb, var(--ok) ${Math.round(10 + (set.n % 2) * 9 + share(set) * 76)}%, var(--ok-soft))`;
+  const paths = levels.map((lv, ring) => {
+    const list = data.sets.filter(x => x.lv === lv), r0 = R0 + ring * ringW + GAP / 2, r1 = r0 + ringW - GAP, step = 2 * Math.PI / list.length;
+    return list.map((set, i) => {
+      const a0 = -Math.PI / 2 + i * step, a1 = a0 + step, p = S.progressOf(set.kanji);
+      const label = `${S.setLabel(set)}, ${set.kanji.length} kanji, ${p.known} known, ${p.learning} learning${has(set) ? ', in your study sets' : ''}`;
+      return `<path class="sec" d="${sector(r0, r1, a0, a1)}" data-id="${set.id}" style="fill:${fill(set)}" tabindex="0" role="button" aria-label="${esc(label)}"><title>${esc(label)}</title></path>`;
+    }).join('');
+  }).join('');
+  const total = S.progressOf(data.kanji);
+  app.innerHTML = `<h1>Study set</h1>
+    <p class="muted">Every JLPT kanji is on this wheel: N5 in the middle, N1 on the outside. Each ring is cut into sets of about ${S.SET_SIZE} kanji,
+      most common first. You can study one set or several; new flashcards come from them first.
+      <b class="small">Click a sector to add it to your study sets; click it again to take it out.</b></p>
+    <div class="wheelwrap">
+      <div class="wheelcol"><svg class="wheel" viewBox="-100 -100 200 200" role="group" aria-label="Study set wheel">${paths}
+        <circle r="${R0 - 2}" class="hub"/><text class="hubtext" y="1.5">漢</text>
+        <path class="outline" id="viewline"/><path class="outline kbdline" id="focusline"/></svg>
+        <div class="legend small"><span><i style="background:color-mix(in srgb, var(--ok) 12%, var(--ok-soft))"></i>Not started</span><span><i style="background:color-mix(in srgb, var(--ok) 50%, var(--ok-soft))"></i>Partly learned</span>
+          <span><i style="background:var(--ok)"></i>Known</span><span><i style="background:var(--shu)"></i>Your study sets</span></div>
+        <p class="small muted" style="margin:.2rem 0">Add or remove a whole level:</p>
+        <div class="row ringpick">${levels.map(lv => { const l = data.sets.filter(x => x.lv === lv), all = l.every(has);
+          return `<button class="btn" data-lv="${lv}" aria-pressed="${all}" title="${all ? 'Remove' : 'Add'} all ${l.length} ${lv} sets">${all ? '✓ ' : ''}${lv}</button>`; }).join('')}</div><p class="msg small" id="ringmsg" aria-live="polite"></p>
+        <p class="small muted">Overall: ${total.known} known · ${total.learning} learning · ${total.fresh} not started, of ${total.total} kanji.</p></div>
+      <div class="setcol"><div class="card curset"><div class="row" style="justify-content:space-between;width:100%"><span class="muted small">Your study sets · ${S.studyKanji().length} kanji</span>
+          ${mine.length > 1 ? `<button class="btn linkish" id="only1">Keep only ${esc(S.setLabel(mine[0]))}</button>` : ''}</div>
+        <div class="chips setchips">${mine.map(x => `<span class="setchip"><button class="go" data-view="${x.id}">${esc(S.setLabel(x))}</button>${mine.length > 1 ? `<button class="x" data-drop="${x.id}" aria-label="Remove ${esc(S.setLabel(x))}">×</button>` : ''}</span>`).join('')}</div></div>
+        <div class="card" id="detail" aria-live="polite"></div></div></div>`;
+  const svg = app.querySelector('.wheel'), detail = app.querySelector('#detail');
+  const show = set => {
+    view = set;
+    // The outline is its own shape drawn last, so neighbouring sectors can't cover parts of it.
+    svg.querySelector('#viewline').setAttribute('d', svg.querySelector(`.sec[data-id="${set.id}"]`).getAttribute('d'));
+    const lvSets = data.sets.filter(x => x.lv === set.lv), lvCount = lvSets.reduce((a, x) => a + x.kanji.length, 0), p = S.progressOf(set.kanji);
+    const i = data.sets.indexOf(set), prev = data.sets[i - 1], next = data.sets[i + 1];
+    const toLearn = set.kanji.find(k => S.status(k.c) !== 'known') || set.kanji[0];
+    detail.innerHTML = `<p class="muted small" style="margin:0">${esc(set.lv)} · ${esc(S.LEVEL_NAMES[set.lv] || '')}</p>
+      <p class="small">${esc(set.lv)} has ${lvCount} kanji in ${lvSets.length} sets.</p>
+      <h2>Set ${set.n} <span class="muted small">· ${set.kanji.length} kanji</span></h2>
+      <div class="tiles setkanji">${set.kanji.map(k => `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)}" lang="ja" href="${link(k.c)}" title="${esc(k.m.slice(0, 2).join(', '))}">${esc(k.c)}</a>`).join('')}</div>
+      <div class="bar" role="img" aria-label="${p.known} known, ${p.learning} learning, of ${p.total}"><i class="a" style="width:${p.known / p.total * 100}%"></i><i class="b" style="width:${p.learning / p.total * 100}%"></i></div>
+      <p class="small muted">${p.known} known · ${p.learning} learning · ${p.fresh} not started · ${Math.round((p.known + p.learning) / p.total * 100)}% started</p>
+      <p class="row">${has(set)
+        ? `<span class="inset">✓ In your study sets</span><button class="btn" id="flip">Remove</button>${mine.length > 1 ? '<button class="btn" id="only">Study only this set</button>' : ''}`
+        : '<span class="muted">Not in your study sets</span><button class="btn main" id="flip">Add</button><button class="btn" id="only">Study only this set</button>'}</p>
+      <div class="row setacts"><a class="btn" href="#/quiz?set=${set.id}">Quiz</a><a class="btn" href="#/match?set=${set.id}">Match</a><a class="btn" href="#/memory?set=${set.id}">Memory</a>
+        <a class="btn" href="#/wordsearch?set=${set.id}">Word search</a><a class="btn" href="#/draw/${encodeURIComponent(toLearn.c)}">Draw</a></div>
+      <div class="row setnav">${prev ? `<button class="btn" data-go="${prev.id}">‹ ${esc(S.setLabel(prev))}</button>` : ''}<span style="flex:1"></span>${next ? `<button class="btn" data-go="${next.id}">${esc(S.setLabel(next))} ›</button>` : ''}</div>`;
+    const ids = mine.map(x => x.id);
+    detail.querySelector('#flip')?.addEventListener('click', () => toggle(set));
+    detail.querySelector('#only')?.addEventListener('click', () => change([set.id], set));
+    detail.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(S.getSet(b.dataset.go)));
+  };
+  // Save the new list and redraw the page, keeping the same set in view.
+  const change = (ids, keep) => { if (!ids.length) return; S.setStudySets(ids); sets(keep.id); history.replaceState(null, '', `#/sets/${keep.id}`); };
+  // One click adds a set or takes it out again, the same as the level buttons.
+  const toggle = set => {
+    const ids = mine.map(x => x.id), next = has(set) ? ids.filter(id => id !== set.id) : [...ids, set.id];
+    if (!next.length) { show(set); return S.tell(app.querySelector('#ringmsg'), 'You need at least one study set. Add another set first.', false); }
+    change(next, set);
+  };
+  svg.addEventListener('pointerdown', () => svg.classList.remove('kbd'));
+  svg.addEventListener('click', e => { const p = e.target.closest('.sec'); if (!p) return; toggle(S.getSet(p.dataset.id)); });
+  app.querySelector('.setchips').addEventListener('click', e => {
+    const v = e.target.closest('[data-view]'), d = e.target.closest('[data-drop]');
+    if (v) show(S.getSet(v.dataset.view)); else if (d) change(mine.map(x => x.id).filter(id => id !== d.dataset.drop), view);
+  });
+  app.querySelector('#only1')?.addEventListener('click', () => change([mine[0].id], view));
+  svg.addEventListener('keydown', e => { svg.classList.add('kbd'); const p = e.target.closest('.sec'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(S.getSet(p.dataset.id)); } });
+  // A level button adds that whole ring to your study sets, or takes it out again.
+  app.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => {
+    const ring = data.sets.filter(x => x.lv === b.dataset.lv), ids = mine.map(x => x.id), all = ring.every(has);
+    const next = all ? ids.filter(id => !ring.some(x => x.id === id)) : [...ids, ...ring.map(x => x.id)];
+    if (!next.length) return S.tell(app.querySelector('#ringmsg'), 'You need at least one study set. Add another set first.', false);
+    change(next, all ? (S.getSet(next[0])) : (ring.find(x => S.progressOf(x.kanji).known < x.kanji.length) || ring[0]));
+  });
+  svg.addEventListener('focusin', e => { const p = e.target.closest('.sec'); if (p) svg.querySelector('#focusline').setAttribute('d', p.getAttribute('d')); });
+  show(view);
+}
+
+/* ---------- Overall progress ---------- */
+function progress() {
+  const all = data.kanji, hs = all.map(k => [k, S.historyOf(k.c)]).filter(([, h]) => h?.seen);
+  const tot = S.progressOf(all), answers = hs.reduce((a, [, h]) => a + h.seen, 0), right = hs.reduce((a, [, h]) => a + h.right, 0);
+  const modes = Object.entries(S.MODES).map(([m, name]) => { let n = 0, r = 0, ks = 0; for (const [, h] of hs) if (h.x[m]) { n += h.x[m][0]; r += h.x[m][1]; ks++; } return { name, n, r, ks }; });
+  const hard = hs.filter(([, h]) => h.seen >= 3 && h.right < h.seen).sort((a, b) => a[1].right / a[1].seen - b[1].right / b[1].seen || b[1].seen - a[1].seen).slice(0, 16);
+  const activeDays = Object.values(S.state.days).filter(d => d.r).length;
+  app.innerHTML = `<h1>Progress</h1>
+    <div class="stats"><div class="stat"><b>${tot.known}</b>kanji known</div><div class="stat"><b>${tot.learning}</b>learning</div><div class="stat"><b>${hs.length}</b>kanji practised</div>
+      <div class="stat"><b>${answers}</b>answers</div><div class="stat"><b>${pct(right, answers)}</b>success rate</div><div class="stat"><b>${activeDays}</b>days studied</div></div>
+    <div class="card"><h2>Every kanji, by level</h2><p class="small muted">Each square is one kanji: <span class="sw known"></span> known, <span class="sw learning"></span> learning, <span class="sw"></span> not started. Select one to open it.</p>
+      ${S.setLevels().map(lv => { const ks = all.filter(k => k.lv === lv), p = S.progressOf(ks);
+        return `<div class="lvrow"><div class="row" style="justify-content:space-between"><b>${lv} <span class="muted small">${S.LEVEL_NAMES[lv]}</span></b><span class="small muted">${p.known} known · ${p.learning} learning · ${p.total} kanji · ${pct(p.known + p.learning, p.total)} started</span></div>
+          <div class="bar"><i class="a" style="width:${p.known / p.total * 100}%"></i><i class="b" style="width:${p.learning / p.total * 100}%"></i></div>
+          <div class="kmap">${ks.map(k => `<a class="${S.status(k.c)}" href="${link(k.c)}" title="${esc(k.c + ' ' + k.m[0])}" aria-label="${esc(k.c)}"></a>`).join('')}</div></div>`; }).join('')}</div>
+    <div class="grid2"><div class="card"><h2>By exercise</h2><table class="hist"><thead><tr><th>Exercise</th><th>Answers</th><th>Kanji</th><th>Success</th></tr></thead><tbody>
+      ${modes.map(x => `<tr><td>${x.name}</td><td>${x.n}</td><td>${x.ks}</td><td>${x.n ? `${rateBar(x.r, x.n)} ${pct(x.r, x.n)}` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h2>Hardest for you</h2>${hard.length ? `<p class="small muted">Lowest success rate, among kanji practised at least 3 times.</p><div class="tiles hardtiles">${hard.map(([k, h]) =>
+        `<a class="tile sm" lang="ja" href="${link(k.c)}" title="${esc(k.m[0])}">${esc(k.c)}<small>${pct(h.right, h.seen)}</small></a>`).join('')}</div>` : '<p class="muted">Nothing yet. Kanji you often miss will show up here.</p>'}</div></div>
+    <div class="card"><h2>Kanji history</h2>
+      <div class="row histctl"><label>Sort <select id="hs"><option value="last">Last practised</option><option value="most">Most practised</option><option value="low">Lowest success</option><option value="high">Highest success</option><option value="first">First practised</option></select></label>
+        <label>Level <select id="hl"><option value="">All</option>${S.setLevels().map(l => `<option>${l}</option>`).join('')}</select></label><span class="muted small" id="hn"></span></div>
+      <div id="hlist"></div></div>`;
+  let limit = 50;
+  const draw = () => {
+    const sort = app.querySelector('#hs').value, lv = app.querySelector('#hl').value, rate = h => h.right / h.seen;
+    const list = hs.filter(([k]) => !lv || k.lv === lv).sort(([, a], [, b]) => sort === 'most' ? b.seen - a.seen : sort === 'low' ? rate(a) - rate(b) || b.seen - a.seen
+      : sort === 'high' ? rate(b) - rate(a) || b.seen - a.seen : sort === 'first' ? a.f - b.f : b.t - a.t);
+    app.querySelector('#hn').textContent = `${list.length} kanji`;
+    app.querySelector('#hlist').innerHTML = list.length ? `<table class="hist wide"><thead><tr><th>Kanji</th><th>Level</th><th>Flashcards</th><th>Practised</th><th>Success</th><th>Exercises</th><th>Last</th></tr></thead><tbody>
+      ${list.slice(0, limit).map(([k, h]) => `<tr><td><a class="hk" lang="ja" href="${link(k.c)}">${esc(k.c)}</a> <span class="muted small">${esc(k.m[0])}</span></td><td>${k.lv}</td><td>${S.status(k.c) === 'new' ? '<span class="muted">not added</span>' : S.status(k.c)}</td>
+        <td>${h.seen}</td><td>${rateBar(h.right, h.seen)} ${pct(h.right, h.seen)}</td><td class="small">${Object.keys(h.x).map(m => S.MODES[m].replace('Flashcards: ', 'Cards: ')).join(', ')}</td><td class="small muted">${ago(h.t)}</td></tr>`).join('')}</tbody></table>
+      ${list.length > limit ? '<p><button class="btn" id="more">Show more</button></p>' : ''}` : '<p class="muted">No kanji practised yet. Flashcards, the quiz and every game add to this history.</p>';
+    app.querySelector('#more')?.addEventListener('click', () => { limit += 100; draw(); });
+  };
+  app.querySelector('#hs').onchange = app.querySelector('#hl').onchange = () => { limit = 50; draw(); };
+  draw();
+}
+
+/* ---------- Games hub ---------- */
+const GAMES = [['challenge', '挑', 'Challenge', 'One kanji through random tests and games. Choose which ones, and how many stages.'], ['match', '合', 'Matching', 'Drag bouncing kanji onto their readings.'], ['memory', '記', 'Memory', 'Turn over cards two at a time to find pairs.'],
+  ['wordsearch', '探', 'Word search', 'Drag a line across the grid to circle hidden words.'], ['crossword', '縦', 'Crossword', 'Type the readings of kanji words into the grid.']];
+function gamesHub() {
+  app.innerHTML = `<h1>Games</h1><div class="gamegrid">${GAMES.map(([h, g, t, d]) => `<a class="card game" href="#/${h}"><span class="glyph" lang="ja" aria-hidden="true">${g}</span><span><b>${t}</b><span class="muted small">${d}</span></span></a>`).join('')}</div>`;
+}
+
+/* ---------- Router ---------- */
+function route() {
+  token++; keys = null; speechSynthesis?.cancel?.();
+  const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  const pages = { '': home, k: () => kanjiPage(arg), browse, study, quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const navPage = GAMES.some(x => x[0] === page) ? 'games' : page;
+  document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  if (page !== 'search') qInput.value = '';
+  scrollTo(0, 0);
+  Promise.resolve().then(pages[page] || home).catch(fail);
+}
+const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Start the site with start.bat rather than opening index.html directly.</p></div>`; };
+H.setupPad({ button: document.getElementById('pad-btn'), link });
+document.getElementById('search').onsubmit = e => { e.preventDefault(); const q = qInput.value.trim(); if (q) location.hash = '#/search?' + new URLSearchParams({ q }); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) S.speak(b.dataset.say); });
+document.addEventListener('keydown', e => {
+  if (!keys || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.target.closest?.('a') && e.key === 'Enter') return;
+  if (keys(e)) e.preventDefault();
+});
+addEventListener('hashchange', route);
+S.init().then(route).catch(fail);

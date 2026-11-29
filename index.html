@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fude · kanji</title>
+<meta name="description" content="Free kanji study for JLPT N5 to N1: flashcards with spaced repetition, quizzes, games, stroke-order practice and search by drawing.">
+<meta name="theme-color" content="#b8402a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b8402a'/><text x='16' y='23' font-size='20' text-anchor='middle' fill='white'>筆</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/"><span class="seal" lang="ja">筆</span><span>Fude</span></a>
+  <nav aria-label="Main">
+    <a href="#/">Today</a>
+    <a href="#/study">Flashcards</a>
+    <a href="#/quiz">Quiz</a>
+    <a href="#/games">Games</a>
+    <a href="#/draw">Draw</a>
+    <a href="#/browse">Browse</a>
+    <a href="#/sets">Sets</a>
+    <a href="#/progress">Progress</a>
+  </nav>
+  <form id="search" role="search">
+    <input id="q" type="search" autocomplete="off" placeholder="Search: 衛, defense, えい, ei" aria-label="Search kanji and words">
+    <button type="button" id="pad-btn" class="pad-btn" aria-label="Search by drawing" aria-controls="pad" aria-expanded="false" title="Search by drawing">✎</button>
+  </form>
+</header>
+<main id="app" tabindex="-1"><p class="muted">Loading…</p></main>
+<footer>
+  <a href="#/settings">Settings and backup</a> · <a href="#/about">Data sources and licenses</a>
+</footer>
+<script src="lib/ts-fsrs.umd.js"></script>
+<script src="lib/wanakana.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

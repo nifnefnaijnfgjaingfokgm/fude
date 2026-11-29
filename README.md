@@ -1,0 +1,19 @@
+# Fude 筆
+
+A free kanji study site covering all JLPT levels, N5 to N1 (2,211 kanji).
+
+- Flashcards with spaced repetition, for reading and writing
+- Quiz, matching, memory, word search, crossword and a mixed challenge mode
+- Stroke-order practice and search by drawing
+- Study sets to choose which kanji you work on
+
+Everything runs in the browser. Progress is saved only in your own browser (Settings has a backup button). There are no accounts and nothing is sent to a server.
+
+## Data and licenses
+
+- Kanji, vocabulary and components: KANJIDIC2, JMdict and KRADFILE by the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), CC BY-SA 4.0
+- Stroke data: [KanjiVG](https://kanjivg.tagaini.net/) by Ulrich Apel, CC BY-SA 3.0
+- Example sentences: the Tanaka Corpus, maintained by the [Tatoeba](https://tatoeba.org/) project, CC BY 2.0 FR
+- Libraries: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) and [WanaKana](https://github.com/WaniKani/WanaKana), MIT (licence files in `lib/`)
+
+The processed data files in `data/` are shared under the same CC BY-SA terms. Full credits are on the site's "Data sources and licenses" page.
