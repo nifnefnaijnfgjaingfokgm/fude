@@ -16,7 +16,7 @@ export function makePairs(pool, det, kind, n) {
       item = { show: w.w, read: w.r, all: [toH(w.r)], k, note: w.g[0] };
     } else {
       const rs = k.on.length ? k.on : k.kun; if (!rs.length) continue;
-      const full = k.on.length ? rs[0] : rs[0].replace(/^-|-$/g, '').replace('.', '・');
+      const full = k.on.length ? S.kana(rs[0]) : rs[0].replace(/^-|-$/g, '').replace('.', '・');
       // Every reading of the kanji counts, with and without its okurigana.
       const all = [...k.on, ...k.kun].flatMap(r => [clean(r).replace('.', ''), clean(r).split('.')[0]]);
       item = { show: k.c, read: full, all: [...new Set(all)], key: clean(rs[0]).replace('.', ''), k, note: k.m.slice(0, 3).join(', ') };

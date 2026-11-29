@@ -278,3 +278,15 @@ ul.plain { list-style: none; padding: 0; margin: .4rem 0; } ul.plain li { margin
 .ch-clue { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; padding: .4rem .6rem; cursor: pointer; }
 .ch-clue.on { border-color: var(--ai); background: var(--ai-soft); } .ch-clue.done { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
 .ch-clue.done b::before { content: '✓ '; }
+
+/* Picking single kanji, and learned kanji */
+.tile.pick { cursor: pointer; font: inherit; font-family: var(--jp-serif); }
+.tile.pick.in { border-color: var(--shu); background: var(--shu-soft); color: var(--shu); box-shadow: inset 0 0 0 1px var(--shu); }
+.tile.learned { opacity: .45; text-decoration: line-through; }
+.tile.out { opacity: .45; }
+#mylist h3 { margin: .8rem 0 .3rem; }
+
+/* Settings sections */
+.subnav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; }
+#app section[id^="s-"] { scroll-margin-top: 1rem; }
+#s-challenge > .card { margin: 0; }

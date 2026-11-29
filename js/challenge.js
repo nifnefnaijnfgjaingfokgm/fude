@@ -70,7 +70,7 @@ function possible(c, det, sents, strokes) {
 /** Kanji to challenge next: from your study sets, ones you haven't been challenged on first, and ones that can fill every stage. */
 export function nextKanji(det, anyLevel = false, sents, strokes) {
   const done = new Set(store().log.filter(x => x.done).map(x => x.c)), o = options();
-  const usable = k => wordsFor(k.c, det).length >= 2;
+  const usable = k => !S.isLearned(k.c) && wordsFor(k.c, det).length >= 2;
   const pool = (anyLevel ? data.kanji : S.studyKanji()).filter(usable), fresh = pool.filter(k => !done.has(k.c));
   const list = shuffle(fresh.length ? fresh : pool.length ? pool : data.kanji.filter(usable));
   // Prefer a kanji with enough different stage types for the stages asked for (only look at a few, to stay quick).
@@ -105,8 +105,8 @@ export async function challenge({ app, link }) {
     <div class="card"><h2>${cur ? `Continue: <span lang="ja">${esc(cur.c)}</span>` : 'Start a challenge'}</h2>
       ${cur ? `<p>${cur.stages.filter(x => x.done).length} of ${cur.stages.length} stages done.</p>` : `<p class="muted">The kanji comes from your study sets (${esc(S.setsLabel())}), favouring ones you haven't been challenged on yet.</p>`}
       <p class="row">${cur ? '<button class="btn main" id="resume">Continue</button><button class="btn" id="fresh">Start a different one</button>'
-        : '<button class="btn main" id="fresh">Take a challenge</button>'}<button class="btn" id="random">Random kanji from any level</button></p></div>
-    ${optionsCard(o)}
+        : '<button class="btn main" id="fresh">Take a challenge</button>'}<button class="btn" id="random">Random kanji from any level</button></p>
+      <p class="small muted">${o.stages} stage${o.stages === 1 ? '' : 's'}, from ${o.types.length} of ${Object.keys(STAGES).length} test and game types · <a href="#/settings?s=challenge">Change challenge options</a></p></div>
     <div class="card"><h2>Recent challenges</h2>${log.length ? `<table class="hist"><thead><tr><th>Kanji</th><th>Date</th><th>Result</th><th>Mistakes</th></tr></thead><tbody>
       ${log.map(x => `<tr><td><a class="hk" lang="ja" href="${link(x.c)}">${esc(x.c)}</a></td><td class="small">${esc(x.date)}</td>
         <td>${x.done ? (x.perfect ? '<span class="inset">Passed, no mistakes</span>' : 'Passed') : `<span class="muted">${x.stagesDone} of ${x.stages} stages</span>`}</td><td>${x.mistakes}</td></tr>`).join('')}</tbody></table>`
@@ -115,16 +115,15 @@ export async function challenge({ app, link }) {
   app.querySelector('#resume')?.addEventListener('click', () => run(app, link, det, sents, strokes));
   app.querySelector('#fresh').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, false, sents, strokes)); };
   app.querySelector('#random').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, true, sents, strokes)); };
-  wireOptions(app, !!cur);
 }
 
-const intro = o => `A challenge takes one kanji through ${o.stages} stage${o.stages === 1 ? '' : 's'}, picked at random from the tests and games ticked in the options below, in random order.
+const intro = o => `A challenge takes one kanji through ${o.stages} stage${o.stages === 1 ? '' : 's'}, picked at random from the tests and games chosen in Settings, in random order.
   Finish every stage to pass. You can skip a stage and come back to it.`;
-function optionsCard(o) {
+export function optionsCard(o = options()) {
   const box = ([t, s]) => `<label class="chal-opt"><input type="checkbox" name="ct" value="${t}" ${o.types.includes(t) ? 'checked' : ''}>
     <span><b>${esc(s.name)}</b> <span class="muted small">${esc(s.desc)}</span></span></label>`;
   const group = (g, name) => `<fieldset class="chal-group"><legend>${name}</legend>${Object.entries(STAGES).filter(([, s]) => s.group === g).map(box).join('')}</fieldset>`;
-  return `<div class="card" id="copts"><h2>Challenge options</h2>
+  return `<div class="card" id="copts"><h2>Challenge</h2><p class="muted small">Which tests and games a challenge can use, and how many stages it has.</p>
     <div class="field"><label for="cn">Stages per challenge</label><span class="count"><input type="number" id="cn" min="1" max="${MAX_STAGES}" step="1" value="${o.stages}" inputmode="numeric" aria-describedby="cn-range"><span class="muted small" id="cn-range">1 to ${MAX_STAGES}</span></span></div>
     <div class="chal-groups">${group('test', 'Tests')}${group('game', 'Games')}</div>
     <p class="row"><button type="button" class="btn small" id="call">Tick all</button><button type="button" class="btn small" id="cdef">Reset to defaults</button></p>
@@ -132,13 +131,13 @@ function optionsCard(o) {
       Asking for more stages than you've ticked repeats some, with different words.</p>
     <p class="msg" id="cmsg" aria-live="polite"></p></div>`;
 }
-function wireOptions(app, running) {
+export function wireOptions(app, running = !!(store().cur && !store().cur.finished)) {
   const card = app.querySelector('#copts'), msg = card.querySelector('#cmsg'), num = card.querySelector('#cn'), boxes = [...card.querySelectorAll('[name=ct]')];
   const saveNow = text => {
     const types = boxes.filter(b => b.checked).map(b => b.value), n = S.setCountDefault('challenge', num.value);
     num.value = n;
     S.state.settings.challenge = { types }; S.save();
-    app.querySelector('#cintro').textContent = intro(options());
+    const ci = app.querySelector('#cintro'); if (ci) ci.textContent = intro(options());
     S.tell(msg, text || `Saved: ${n} stage${n === 1 ? '' : 's'} from ${types.length} of ${boxes.length} types.${running ? ' The challenge in progress keeps its stages.' : ''}`, true);
   };
   boxes.forEach(b => b.onchange = () => {
@@ -201,7 +200,7 @@ function run(app, link, det, sents, strokes) {
 }
 
 /* ---------- Stages ---------- */
-const readings = k => [...k.on.slice(0, 2), ...k.kun.slice(0, 2).map(r => r.replace(/^-|-$/g, ''))].join('、');
+const readings = k => [...k.on.slice(0, 2).map(S.kana), ...k.kun.slice(0, 2).map(r => r.replace(/^-|-$/g, ''))].join('、');
 const choiceList = (items, render) => `<div class="choices">${items.map((x, n) => `<button class="btn" data-n="${n}"><kbd class="key" aria-hidden="true">${n + 1}</kbd><span>${render(x)}</span></button>`).join('')}</div>`;
 function choices(body, items, render, isRight, onRight, miss) {
   body.insertAdjacentHTML('beforeend', choiceList(items, render));

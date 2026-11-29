@@ -2,7 +2,7 @@
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
-const fresh = () => ({ cards: {}, days: {}, quiz: { right: 0, total: 0 }, games: {}, hist: {}, challenge: { cur: null, log: [] }, settings: { ...DEFAULTS } });
+const fresh = () => ({ cards: {}, days: {}, quiz: { right: 0, total: 0 }, games: {}, hist: {}, challenge: { cur: null, log: [] }, learned: {}, settings: { ...DEFAULTS } });
 
 export let state = fresh();
 export const data = { levels: [], kanji: [], by: new Map(), aux: {}, sets: [], setOf: new Map() };
@@ -19,6 +19,7 @@ function merge(raw) {
     if (raw.cards && typeof raw.cards === 'object') s.cards = raw.cards;
     if (raw.days && typeof raw.days === 'object') s.days = raw.days;
     if (raw.hist && typeof raw.hist === 'object') s.hist = raw.hist;
+    if (raw.learned && typeof raw.learned === 'object') s.learned = raw.learned;
     if (raw.challenge && typeof raw.challenge === 'object') s.challenge = { cur: raw.challenge.cur || null, log: Array.isArray(raw.challenge.log) ? raw.challenge.log : [] };
     Object.assign(s.quiz, raw.quiz);
     Object.assign(s.games, raw.games);
@@ -124,7 +125,40 @@ export const getSet = id => data.sets.find(x => x.id === id);
 /** Your study sets, in wheel order (N5 first). */
 export const studySets = () => { const ids = state.settings.studySets || [state.settings.studySet]; const l = data.sets.filter(x => ids.includes(x.id)); return l.length ? l : [data.sets[0]]; };
 export const studySet = () => studySets()[0];
-export const studyKanji = () => studySets().flatMap(x => x.kanji);
+/* ---------- Your own study list: single kanji added or taken out, and kanji marked as learned ---------- */
+const list = name => (Array.isArray(state.settings[name]) ? state.settings[name] : (state.settings[name] = []));
+export const addedKanji = () => list('added').map(c => data.by.get(c)).filter(Boolean);
+export const removedKanji = () => list('removed').map(c => data.by.get(c)).filter(Boolean);
+export const isLearned = c => !!state.learned?.[c];
+/** Learned kanji, most recently learned first. */
+export const learnedKanji = () => Object.entries(state.learned || {}).sort((a, b) => b[1] - a[1]).map(([c]) => data.by.get(c)).filter(Boolean);
+const inSets = c => studySets().some(s => s.kanji.some(k => k.c === c));
+/** Your study list: the kanji in your study sets, minus ones you took out, plus ones you added. Learned kanji are left out. */
+export function studyKanji() {
+  const removed = new Set(list('removed')), out = studySets().flatMap(x => x.kanji).filter(k => !removed.has(k.c)), have = new Set(out.map(k => k.c));
+  for (const k of addedKanji()) if (!have.has(k.c)) { out.push(k); have.add(k.c); }
+  return out.filter(k => !isLearned(k.c));
+}
+export const inStudy = c => !isLearned(c) && !list('removed').includes(c) && (inSets(c) || list('added').includes(c));
+/** Put one kanji in your study list (and take it off the learned list). */
+export function addKanji(c) {
+  if (!data.by.has(c)) return;
+  state.settings.removed = list('removed').filter(x => x !== c);
+  if (!inSets(c) && !list('added').includes(c)) list('added').push(c);
+  delete state.learned[c]; save();
+}
+/** Take one kanji out of your study list. */
+export function removeKanji(c) {
+  state.settings.added = list('added').filter(x => x !== c);
+  if (inSets(c) && !list('removed').includes(c)) list('removed').push(c);
+  save();
+}
+/** Learned kanji don't show up in any exercise or review until they're re-added. */
+export function learn(c) { if (!data.by.has(c)) return; state.learned[c] = Date.now(); save(); }
+/** Hide learned kanji from a list of kanji. */
+export const notLearned = ks => ks.filter(k => !isLearned(k.c));
+/** On'yomi are written in katakana; the "hiragana readings" setting shows them in hiragana instead. */
+export const kana = r => state.settings.hiraganaOn ? String(r).replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)) : r;
 export function setStudySets(ids) {
   const l = data.sets.filter(x => ids.includes(x.id)); if (!l.length) return;
   state.settings.studySets = l.map(x => x.id); state.settings.studySet = l[0].id; state.settings.level = l[0].lv; save();
@@ -171,7 +205,7 @@ export function historyOf(c) {
 
 export const dueOf = c => new Date(c.dueAt).getTime();
 export const today = () => (state.days[dayKey()] ??= { n: 0, r: 0 });
-const inLevel = id => data.by.has(id.slice(2)) && (state.settings.writing || id[0] === 'r');
+const inLevel = id => data.by.has(id.slice(2)) && !isLearned(id.slice(2)) && (state.settings.writing || id[0] === 'r');
 
 export function dueCards(now = Date.now()) {
   return Object.keys(state.cards).filter(id => inLevel(id) && dueOf(state.cards[id]) <= now)

@@ -13,7 +13,7 @@ const ruby = parts => parts.map(([t, r]) => r ? `<ruby>${esc(t)}<rt>${esc(r)}</r
 const link = c => `#/k/${encodeURIComponent(c)}`;
 const tile = (c, cls = '') => `<a class="tile ${S.status(c)} ${cls}" lang="ja" href="${link(c)}" title="${esc(data.by.get(c)?.m[0] || '')}">${esc(c)}</a>`;
 const say = t => `<button class="icon" data-say="${esc(t)}" aria-label="Listen to ${esc(t)}">🔊</button>`;
-const readings = k => `<dl class="read"><dt>On</dt><dd lang="ja">${k.on.map(r => `<span>${esc(r)}</span>`).join('') || '—'}</dd>
+const readings = k => `<dl class="read"><dt>On</dt><dd lang="ja">${k.on.map(r => `<span>${esc(S.kana(r))}</span>`).join('') || '—'}</dd>
   <dt>Kun</dt><dd lang="ja">${k.kun.map(r => `<span>${esc(r)}</span>`).join('') || '—'}</dd></dl>`;
 const wordList = ws => `<ul class="words">${ws.map(w => `<li><span class="w" lang="ja">${ruby(w.u)}</span>
   <span>${esc(w.g.join(' / '))} <span class="muted small">${esc(w.p)}</span></span>${say(w.r)}</li>`).join('')}</ul>`;
@@ -95,9 +95,14 @@ async function kanjiPage(c) {
       <p class="row"><span class="tag">${esc(k.lv || '')}</span>${data.setOf.get(k.c) ? `<a class="tag" href="#/sets/${data.setOf.get(k.c).id}">Set ${data.setOf.get(k.c).n}</a>` : ''}<span class="tag">${k.s} strokes</span>
         ${k.g ? `<span class="tag">${k.g <= 6 ? 'School grade ' + k.g : k.g === 8 ? 'Jōyō (secondary)' : 'Name kanji'}</span>` : ''}
         ${k.f ? `<span class="tag">Newspaper rank ${k.f}</span>` : ''}
-        <span class="tag ${st === 'known' ? 'green' : st === 'learning' ? '' : 'red'}">${st === 'new' ? 'not started' : st}</span></p>
+        <span class="tag ${st === 'known' ? 'green' : st === 'learning' ? '' : 'red'}">${st === 'new' ? 'not started' : st}</span>
+        ${S.isLearned(c) ? '<span class="tag green">✓ Learned</span>' : S.inStudy(c) ? '<span class="tag">In your study list</span>' : ''}</p>
       <p class="row"><button class="btn" id="anim">▶ Stroke order</button><a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a>
-        ${st === 'new' ? '<button class="btn main" id="add">Add to flashcards</button>' : ''}</p></div></div>
+        ${st === 'new' && !S.isLearned(c) ? '<button class="btn main" id="add">Add to flashcards</button>' : ''}</p>
+      <p class="row">${S.isLearned(c)
+        ? '<span class="muted small">Learned kanji are left out of every exercise and review.</span><button class="btn main" id="relearn">Re-add to my study list</button>'
+        : `<button class="btn" id="instudy">${S.inStudy(c) ? 'Remove from my study list' : 'Add to my study list'}</button><button class="btn" id="learn" title="Hide it from every exercise and review until you re-add it">Mark as learned</button>`}</p>
+      <p class="msg" id="kmsg" aria-live="polite"></p></div></div>
   ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
   ${historyCard(c)}
   ${d.fam ? `<div class="card"><h2>Sound family: <span lang="ja">${esc(d.fam[0])} → ${esc(d.fam[1])}</span></h2>
@@ -113,6 +118,10 @@ async function kanjiPage(c) {
   const svg = D.makeBox(`Stroke order for ${c}`); app.querySelector('#box').append(svg); D.drawStatic(svg, strokes[c], true);
   app.querySelector('#anim').onclick = () => D.animate(svg, strokes[c]);
   app.querySelector('#add')?.addEventListener('click', () => { S.addToStudy(c); kanjiPage(c); });
+  const after = t => { kanjiPage(c).then(() => S.tell(app.querySelector('#kmsg'), t, true)); };
+  app.querySelector('#instudy')?.addEventListener('click', () => { const was = S.inStudy(c); was ? S.removeKanji(c) : S.addKanji(c); after(was ? 'Taken out of your study list.' : 'Added to your study list.'); });
+  app.querySelector('#learn')?.addEventListener('click', () => { S.learn(c); after('Marked as learned. It won\'t come up again until you re-add it.'); });
+  app.querySelector('#relearn')?.addEventListener('click', () => { S.addKanji(c); after('Back in your study list.'); });
   const box = app.querySelector('#sents'), furi = app.querySelector('#furi');
   const paint = () => { box.classList.toggle('hide-furi', !S.state.settings.furigana); furi.textContent = S.state.settings.furigana ? 'Hide furigana' : 'Show furigana'; };
   furi.onclick = () => { S.state.settings.furigana = !S.state.settings.furigana; S.save(); paint(); }; paint();
@@ -181,7 +190,7 @@ async function drawPage(c) {
   const pick = () => pool[Math.random() * pool.length | 0].c;
   if (!data.by.has(c)) c = pick();
   const k = data.by.get(c); let guide = true;
-  app.innerHTML = `<div class="stage"><h1>Practice writing</h1><p class="meanings">${esc(k.m.slice(0, 3).join(', '))}</p><p class="muted" lang="ja">${esc([...k.on, ...k.kun].slice(0, 5).join('、'))}</p>
+  app.innerHTML = `<div class="stage"><h1>Practice writing</h1><p class="meanings">${esc(k.m.slice(0, 3).join(', '))}</p><p class="muted" lang="ja">${esc([...k.on.map(S.kana), ...k.kun].slice(0, 5).join('、'))}</p>
     <div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>
     <div class="row" style="justify-content:center"><button class="btn" id="guide" aria-pressed="true">Show outline</button><button class="btn" id="hint">Hint</button>
     <button class="btn" id="watch">Watch</button><button class="btn" id="again">Start over</button><button class="btn main" id="next">Next kanji</button></div>
@@ -207,11 +216,11 @@ async function study() {
     if (!id) { app.innerHTML = `<div class="stage card"><h1>All done for now</h1><p>${done} review${done === 1 ? '' : 's'} this session.</p>${S.unstarted().length
         ? '<p class="muted">Want more new kanji? Raise the daily limit in settings, or add one from its page.</p>'
         : `<p class="muted">You've started every kanji in your study sets (${esc(S.setsLabel())}). Add more sets to get new kanji.</p>`}
-      <a class="btn main" href="#/">Back to today</a> ${S.unstarted().length ? '<a class="btn" href="#/settings">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
+      <a class="btn main" href="#/">Back to today</a> ${S.unstarted().length ? '<a class="btn" href="#/settings?s=study">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
     const c = id.slice(2), k = data.by.get(c), write = id[0] === 'w', isNew = !S.state.cards[id] || !S.state.cards[id].reps && !S.state.cards[id].stability;
     const left = S.dueCards().length + S.newCards().length;
-    app.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="muted small">${left} left</span></p>
-      ${write ? `<p class="big en">${esc(k.m.slice(0, 3).join(', '))}</p><p lang="ja" class="muted">${esc([...k.on, ...k.kun].slice(0, 4).join('、'))}</p><div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>`
+    app.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="row" style="gap:.5rem"><button class="btn small" id="learned" title="Hide this kanji from every exercise and review until you re-add it">Mark as learned</button><span class="muted small">${left} left</span></span></p>
+      ${write ? `<p class="big en">${esc(k.m.slice(0, 3).join(', '))}</p><p lang="ja" class="muted">${esc([...k.on.map(S.kana), ...k.kun].slice(0, 4).join('、'))}</p><div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>`
         : `<p class="big" lang="ja">${esc(c)}</p><p class="muted">What does it mean, and how is it read?</p>`}
       <div id="back"><button class="btn main" id="flip">Show answer <kbd>Space</kbd></button></div></div>`;
     let svg;
@@ -232,6 +241,7 @@ async function study() {
       keys = e => { if ('1234'.includes(e.key)) grade(+e.key); else if (e.key === ' ') grade(3); else return false; return true; };
     }
     app.querySelector('#flip').onclick = flip;
+    app.querySelector('#learned').onclick = () => { S.learn(c); show(); };
     keys = e => e.key === ' ' || e.key === 'Enter' ? (flip(), true) : false;
   };
   show();
@@ -294,33 +304,49 @@ async function quiz() {
 }
 
 /* ---------- Settings and about ---------- */
-function settings() {
-  const s = S.state.settings;
-  app.innerHTML = `<h1>Settings and backup</h1><div class="card">
-    <div class="field"><label for="npd">New kanji per day</label><input type="number" id="npd" min="0" max="100" value="${+s.newPerDay}"></div>
-    <div class="field"><label for="ret">Target recall<br><span class="small muted">Higher means more reviews</span></label><select id="ret">${[.8, .85, .9, .95].map(v => `<option value="${v}" ${v === s.retention ? 'selected' : ''}>${v * 100}%</option>`).join('')}</select></div>
-    <div class="field"><label for="wr">Writing cards<br><span class="small muted">Added once you can read a kanji</span></label><select id="wr"><option value="1" ${s.writing ? 'selected' : ''}>On</option><option value="" ${s.writing ? '' : 'selected'}>Off</option></select></div>
-    <div class="field"><span>Study sets</span><span><b>${esc(S.setsLabel())}</b> · <a href="#/sets">Change</a></span></div></div>
-   <div class="card" id="defaults"><h2>Defaults</h2><p class="muted small">How many each mode starts with. You can still change the number before each game.</p>
-    ${Object.entries(S.COUNTS).map(([m, c]) => `<div class="field"><label for="d-${m}">${c.label} <span class="muted small">(${c.unit})</span></label>
+function settings(jump) {
+  const s = S.state.settings, sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const added = S.addedKanji().length, removed = S.removedKanji().length, learned = S.learnedKanji().length;
+  const SECTIONS = [['study', 'Study'], ['display', 'Display'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  app.innerHTML = `<h1>Settings</h1><p class="muted">Changes save straight away, in this browser.</p>
+   <div class="subnav" role="navigation" aria-label="Settings sections">${SECTIONS.map(([id, t]) => `<button class="btn small" data-jump="${id}">${t}</button>`).join('')}</div>
+   <section class="card" id="s-study"><h2>Study</h2><p class="muted small">What you study, and how flashcards are scheduled.</p>
+    <div class="field"><span>Study sets</span><span><b>${esc(S.setsLabel())}</b> · <a href="#/sets">Change</a></span></div>
+    <div class="field"><span>My study list<br><span class="small muted">Your sets plus single kanji you added</span></span><span><b>${S.studyKanji().length} kanji</b>${added ? ` · ${added} added` : ''}${removed ? ` · ${removed} taken out` : ''}${learned ? ` · ${learned} learned` : ''} · <a href="#/sets">Manage</a></span></div>
+    <div class="field"><label for="npd">New kanji per day</label><span class="count"><input type="number" id="npd" min="0" max="100" value="${+s.newPerDay}" inputmode="numeric"><span class="muted small">0 to 100</span></span></div>
+    <div class="field"><label for="ret">Target recall<br><span class="small muted">Higher means more reviews</span></label>${sel('ret', [.8, .85, .9, .95].map(v => [v, v * 100 + '%']), s.retention)}</div>
+    <div class="field"><label for="wr">Writing cards<br><span class="small muted">Added once you can read a kanji</span></label>${sel('wr', [['1', 'On'], ['', 'Off']], s.writing ? '1' : '')}</div></section>
+   <section class="card" id="s-display"><h2>Display</h2><p class="muted small">How readings and sentences are shown.</p>
+    <div class="field"><label for="hon">On'yomi readings<br><span class="small muted">Chinese-derived readings, like ニチ in 日</span></label>${sel('hon', [['', 'Katakana (ニチ)'], ['1', 'Hiragana (にち)']], s.hiraganaOn ? '1' : '')}</div>
+    <div class="field"><label for="fur">Furigana in example sentences<br><span class="small muted">Small readings above the kanji</span></label>${sel('fur', [['1', 'Show'], ['', 'Hide']], s.furigana ? '1' : '')}</div></section>
+   <section class="card" id="s-games"><h2>Game sizes</h2><p class="muted small">How many questions, pairs or words each mode starts with. You can still change the number before each game.</p>
+    ${Object.entries(S.COUNTS).filter(([m]) => m !== 'challenge').map(([m, c]) => `<div class="field"><label for="d-${m}">${c.label} <span class="muted small">(${c.unit})</span></label>
       <span class="count"><input type="number" id="d-${m}" data-mode="${m}" min="${c.min}" max="${c.max}" step="1" inputmode="numeric" value="${S.countDefault(m)}" aria-describedby="d-${m}-r"><span class="muted small" id="d-${m}-r">${c.min} to ${c.max}</span></span></div>`).join('')}
-    <p class="row"><button class="btn small" id="dreset">Reset to the starting defaults</button></p><p class="msg" id="dmsg" aria-live="polite"></p></div>
-   <div class="card"><h2>Backup</h2><p>Progress is saved only in this browser. Clearing browsing data erases it, so save a backup now and then.</p>
-    <p class="row"><button class="btn" id="ex">Save a backup file</button><label class="btn">Restore from a file<input type="file" id="im" accept=".json,application/json" hidden></label><button class="btn danger" id="rs">Erase all progress</button></p><p class="msg" id="msg" aria-live="polite"></p></div>`;
+    <p class="row"><button class="btn small" id="dreset">Reset game sizes</button></p><p class="msg" id="dmsg" aria-live="polite"></p></section>
+   <section id="s-challenge">${C.optionsCard()}</section>
+   <section class="card" id="s-backup"><h2>Backup and reset</h2><p>Progress is saved only in this browser. Clearing browsing data erases it, so save a backup now and then. A backup can be restored here or in another browser.</p>
+    <p class="row"><button class="btn" id="ex">Save a backup file</button><label class="btn">Restore from a file<input type="file" id="im" accept=".json,application/json" hidden></label></p>
+    <p class="row"><button class="btn danger" id="rs">Erase all progress</button><span class="small muted">Flashcards, history, challenges and learned kanji. Your settings and study list stay.</span></p>
+    <p class="msg" id="msg" aria-live="polite"></p><p class="small"><a href="#/about">Data sources and licenses</a></p></section>`;
+  app.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => app.querySelector('#s-' + b.dataset.jump).scrollIntoView({ block: 'start' }));
+  if (jump && app.querySelector('#s-' + jump)) requestAnimationFrame(() => app.querySelector('#s-' + jump).scrollIntoView({ block: 'start' }));
+  C.wireOptions(app);
+  app.querySelector('#fur').onchange = e => { s.furigana = !!e.target.value; S.save(); };
   const $ = id => app.querySelector(id), msg = t => $('#msg').textContent = t;
   $('#npd').onchange = e => { s.newPerDay = Math.min(100, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = s.newPerDay; S.save(); };
   $('#ret').onchange = async e => { s.retention = +e.target.value; S.save(); await S.makeScheduler(); };
   $('#wr').onchange = e => { s.writing = !!e.target.value; S.save(); };
+  $('#hon').onchange = e => { s.hiraganaOn = !!e.target.value; S.save(); };
   const dIn = [...app.querySelectorAll('[data-mode]')], dmsg = $('#dmsg');
   dIn.forEach(i => i.onchange = () => { const m = i.dataset.mode, c = S.COUNTS[m], n = S.setCountDefault(m, i.value); const fixed = String(n) !== i.value.trim(); i.value = n;
     S.tell(dmsg, fixed ? `${c.label} must be ${c.min} to ${c.max}, so it's set to ${n}.` : `${c.label} now starts with ${n} ${c.unit}.`, !fixed); });
-  $('#dreset').onclick = () => { s.counts = {}; S.save(); dIn.forEach(i => i.value = S.countDefault(i.dataset.mode)); S.tell(dmsg, 'Back to the starting defaults.', true); };
+  $('#dreset').onclick = () => { s.counts = { challenge: s.counts?.challenge }; S.save(); dIn.forEach(i => i.value = S.countDefault(i.dataset.mode)); S.tell(dmsg, 'Game sizes are back to their starting values.', true); };
   $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.state)], { type: 'application/json' })); a.download = `fude-backup-${S.dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   $('#im').onchange = async e => {
     try { const raw = JSON.parse(await e.target.files[0].text()); if (!raw.cards || !raw.settings) throw 0;
       if (!confirm('Replace the progress in this browser with the backup?')) return;
       S.replaceState(raw); location.reload(); } catch { msg('That file is not a Fude backup.'); } };
-  $('#rs').onclick = () => { if (confirm('Erase all flashcard and quiz progress? This cannot be undone.')) { S.resetState(); msg('Progress erased.'); } };
+  $('#rs').onclick = () => { if (confirm('Erase all progress (flashcards, history, challenges and learned kanji)? This cannot be undone.')) { S.resetState(); msg('Progress erased.'); } };
 }
 function about() {
   const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
@@ -369,7 +395,8 @@ function sets(arg) {
       <div class="setcol"><div class="card curset"><div class="row" style="justify-content:space-between;width:100%"><span class="muted small">Your study sets · ${S.studyKanji().length} kanji</span>
           ${mine.length > 1 ? `<button class="btn linkish" id="only1">Keep only ${esc(S.setLabel(mine[0]))}</button>` : ''}</div>
         <div class="chips setchips">${mine.map(x => `<span class="setchip"><button class="go" data-view="${x.id}">${esc(S.setLabel(x))}</button>${mine.length > 1 ? `<button class="x" data-drop="${x.id}" aria-label="Remove ${esc(S.setLabel(x))}">×</button>` : ''}</span>`).join('')}</div></div>
-        <div class="card" id="detail" aria-live="polite"></div></div></div>`;
+        <div class="card" id="detail" aria-live="polite"></div>
+        <div class="card" id="mylist">${myListCard()}</div></div></div>`;
   const svg = app.querySelector('.wheel'), detail = app.querySelector('#detail');
   const show = set => {
     view = set;
@@ -381,7 +408,12 @@ function sets(arg) {
     detail.innerHTML = `<p class="muted small" style="margin:0">${esc(set.lv)} · ${esc(S.LEVEL_NAMES[set.lv] || '')}</p>
       <p class="small">${esc(set.lv)} has ${lvCount} kanji in ${lvSets.length} sets.</p>
       <h2>Set ${set.n} <span class="muted small">· ${set.kanji.length} kanji</span></h2>
-      <div class="tiles setkanji">${set.kanji.map(k => `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)}" lang="ja" href="${link(k.c)}" title="${esc(k.m.slice(0, 2).join(', '))}">${esc(k.c)}</a>`).join('')}</div>
+      <div class="row" style="justify-content:space-between"><span class="small muted">${pickMode ? 'Click a kanji to add it to your study list or take it out. Learned kanji are put back.' : ''}</span>
+        <button class="btn small" id="pick" aria-pressed="${pickMode}">${pickMode ? 'Done picking' : 'Pick single kanji'}</button></div>
+      <div class="tiles setkanji">${set.kanji.map(k => { const tip = esc(k.m.slice(0, 2).join(', ')), learned = S.isLearned(k.c), inn = S.inStudy(k.c);
+        return pickMode
+          ? `<button class="tile sm pick ${learned ? 'learned' : inn ? 'in' : ''}" lang="ja" data-k="${esc(k.c)}" aria-pressed="${inn}" title="${tip}${learned ? ' (learned)' : inn ? ' (in your study list)' : ''}">${esc(k.c)}</button>`
+          : `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)} ${learned ? 'learned' : has(set) && !inn ? 'out' : ''}" lang="ja" href="${link(k.c)}" title="${tip}${learned ? ' (learned)' : has(set) && !inn ? ' (taken out of your study list)' : ''}">${esc(k.c)}</a>`; }).join('')}</div>
       <div class="bar" role="img" aria-label="${p.known} known, ${p.learning} learning, of ${p.total}"><i class="a" style="width:${p.known / p.total * 100}%"></i><i class="b" style="width:${p.learning / p.total * 100}%"></i></div>
       <p class="small muted">${p.known} known · ${p.learning} learning · ${p.fresh} not started · ${Math.round((p.known + p.learning) / p.total * 100)}% started</p>
       <p class="row">${has(set)
@@ -392,9 +424,18 @@ function sets(arg) {
       <div class="row setnav">${prev ? `<button class="btn" data-go="${prev.id}">‹ ${esc(S.setLabel(prev))}</button>` : ''}<span style="flex:1"></span>${next ? `<button class="btn" data-go="${next.id}">${esc(S.setLabel(next))} ›</button>` : ''}</div>`;
     const ids = mine.map(x => x.id);
     detail.querySelector('#flip')?.addEventListener('click', () => toggle(set));
+    detail.querySelector('#pick').onclick = () => { pickMode = !pickMode; show(set); };
+    detail.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const c = b.dataset.k; S.inStudy(c) ? S.removeKanji(c) : S.addKanji(c); redraw(set); });
     detail.querySelector('#only')?.addEventListener('click', () => change([set.id], set));
     detail.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(S.getSet(b.dataset.go)));
   };
+  // Redraw the page (wheel counts, your list), keeping the same set in view.
+  const redraw = keep => { sets(keep.id); history.replaceState(null, '', `#/sets/${keep.id}`); };
+  app.querySelector('#mylist').addEventListener('click', e => {
+    const out = e.target.closest('[data-unadd]'), back = e.target.closest('[data-readd]');
+    if (out) S.removeKanji(out.dataset.unadd); else if (back) S.addKanji(back.dataset.readd); else return;
+    redraw(view);
+  });
   // Save the new list and redraw the page, keeping the same set in view.
   const change = (ids, keep) => { if (!ids.length) return; S.setStudySets(ids); sets(keep.id); history.replaceState(null, '', `#/sets/${keep.id}`); };
   // One click adds a set or takes it out again, the same as the level buttons.
@@ -420,6 +461,21 @@ function sets(arg) {
   });
   svg.addEventListener('focusin', e => { const p = e.target.closest('.sec'); if (p) svg.querySelector('#focusline').setAttribute('d', p.getAttribute('d')); });
   show(view);
+}
+
+let pickMode = false;
+/** Single kanji you added or took out, and kanji you marked as learned. */
+function myListCard() {
+  const added = S.addedKanji(), removed = S.removedKanji(), learned = S.learnedKanji();
+  const chips = (list, attr, sym, label) => `<div class="chips setchips">${list.map(k => `<span class="setchip"><a class="go" lang="ja" href="${link(k.c)}" title="${esc(k.m.slice(0, 2).join(', '))}">${esc(k.c)}</a><button class="x" ${attr}="${esc(k.c)}" aria-label="${label} ${esc(k.c)}" title="${label}">${sym}</button></span>`).join('')}</div>`;
+  return `<h2>My study list</h2>
+    <p class="small muted">${S.studyKanji().length} kanji: your study sets${added.length ? `, plus ${added.length} added` : ''}${removed.length ? `, minus ${removed.length} taken out` : ''}${learned.length ? `, minus ${learned.length} learned` : ''}.
+      Use <b>Pick single kanji</b> above, or the buttons on a kanji's page.</p>
+    ${added.length ? `<h3 class="small">Added one by one (${added.length})</h3>${chips(added, 'data-unadd', '×', 'Take out')}` : ''}
+    ${removed.length ? `<h3 class="small">Taken out (${removed.length})</h3>${chips(removed, 'data-readd', '↺', 'Put back')}` : ''}
+    <h3 class="small">Learned (${learned.length})</h3>
+    ${learned.length ? `<p class="small muted">These don't come up in any exercise or review. ↺ puts one back in your study list.</p>${chips(learned, 'data-readd', '↺', 'Re-add')}`
+      : '<p class="small muted">None yet. Use "Mark as learned" on a kanji\'s page or on a flashcard to hide a kanji you already know.</p>'}`;
 }
 
 /* ---------- Overall progress ---------- */
@@ -472,14 +528,14 @@ function gamesHub() {
 function route() {
   token++; keys = null; speechSynthesis?.cancel?.();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': home, k: () => kanjiPage(arg), browse, study, quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const pages = { '': home, k: () => kanjiPage(arg), browse, study, quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
   const navPage = GAMES.some(x => x[0] === page) ? 'games' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
   scrollTo(0, 0);
   Promise.resolve().then(pages[page] || home).catch(fail);
 }
-const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Start the site with start.bat rather than opening index.html directly.</p></div>`; };
+const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Try reloading the page. If you opened index.html straight from a folder, start the site with start.bat instead.</p></div>`; };
 H.setupPad({ button: document.getElementById('pad-btn'), link });
 document.getElementById('search').onsubmit = e => { e.preventDefault(); const q = qInput.value.trim(); if (q) location.hash = '#/search?' + new URLSearchParams({ q }); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) S.speak(b.dataset.say); });

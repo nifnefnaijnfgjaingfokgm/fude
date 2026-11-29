@@ -10,18 +10,18 @@ export const clock = ms => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1e
 const linkedSet = () => S.getSet(new URLSearchParams(location.hash.split('?')[1] || '').get('set') || '');
 /** Which kanji a game or quiz uses: your study set, one level, a linked set, the ones you've studied, or all. */
 export function poolSelect(min, id = 'gp') {
-  const mine = data.kanji.filter(k => S.status(k.c) !== 'new').length, ok = mine >= min, study = S.studySets(), linked = linkedSet();
+  const mine = S.notLearned(data.kanji).filter(k => S.status(k.c) !== 'new').length, ok = mine >= min, study = S.studySets(), linked = linkedSet();
   const opt = (v, t, sel = false, off = false) => `<option value="${v}" ${sel ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(t)}</option>`;
   return `<div class="field"><label for="${id}">Kanji</label><select id="${id}">
     ${linked ? opt('set:' + linked.id, `${S.setLabel(linked)} (${linked.kanji.length})`, true) : ''}
     ${opt('study', `My study set${study.length > 1 ? 's' : ''}: ${S.setsLabel(study)} (${S.studyKanji().length})`, !linked)}
     ${opt('mine', `Kanji I've studied (${mine}${ok ? '' : `, needs ${min}`})`, false, !ok)}
-    ${S.setLevels().map(l => opt(l, `All of ${l} (${data.kanji.filter(k => k.lv === l).length})`)).join('')}
-    ${opt('all', `Every level (${data.kanji.length})`)}</select></div>`;
+    ${S.setLevels().map(l => opt(l, `All of ${l} (${S.notLearned(data.kanji).filter(k => k.lv === l).length})`)).join('')}
+    ${opt('all', `Every level (${S.notLearned(data.kanji).length})`)}</select></div>`;
 }
 /** A number box for "how many", with its allowed range shown next to it. */
 export const countField = (label, def, max, min = 2) => `<div class="field"><label for="gn">${label}</label>
-  <span class="count"><input type="number" id="gn" min="${min}" max="${max}" step="1" value="${def}" inputmode="numeric" aria-describedby="gn-range"><span class="muted small" id="gn-range">${min} to ${max} · <a href="#/settings">change default</a></span></span></div>`;
+  <span class="count"><input type="number" id="gn" min="${min}" max="${max}" step="1" value="${def}" inputmode="numeric" aria-describedby="gn-range"><span class="muted small" id="gn-range">${min} to ${max} · <a href="#/settings?s=games">change default</a></span></span></div>`;
 /** Read the number box, keeping it in range (and showing the corrected value). */
 export function readCount(app, def, max, min = 2) {
   const el = app.querySelector('#gn'), v = Math.round(+el.value);
@@ -40,8 +40,8 @@ export function restore(app, saved = {}) {
 }
 /** Never empty: an empty choice (nothing studied yet) falls back to the study sets. */
 export function poolFor(v) {
-  const p = pick(v);
-  return p.length ? p : S.studyKanji().length ? S.studyKanji() : data.kanji;
+  const p = S.notLearned(pick(v));
+  return p.length ? p : S.studyKanji().length ? S.studyKanji() : S.notLearned(data.kanji).length ? S.notLearned(data.kanji) : data.kanji;
 }
 function pick(v) {
   if (v === 'mine') return data.kanji.filter(k => S.status(k.c) !== 'new');
