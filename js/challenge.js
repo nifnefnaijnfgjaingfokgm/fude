@@ -1,10 +1,10 @@
 // Challenge mode: one kanji through a number of stages, picked at random (and in random order) from the
 // tests and games ticked in the challenge options. Stages can be skipped and come back to.
-import * as S from './store.js';
-import * as D from './draw.js';
-import { buildSearch } from './puzzles.js';
-import { bounceBoard } from './match.js';
-import { layout } from './games.js';
+import * as S from './store.js?v=20261128235705';
+import * as D from './draw.js?v=20261128235705';
+import { buildSearch } from './puzzles.js?v=20261128235705';
+import { bounceBoard } from './match.js?v=20261128235705';
+import { layout } from './games.js?v=20261128235705';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const toHira = s => wanakana.toHiragana(s.toLowerCase().replace(/\s/g, '').replace(/-/g, 'ー').replace(/tch/g, 'cch').replace(/m(?=[bpm])/g, 'n'));

@@ -1,6 +1,6 @@
 // General and appearance preferences. They are applied to <html> as data attributes and CSS
 // variables, so every page picks them up without re-rendering.
-import * as S from './store.js';
+import * as S from './store.js?v=20261128235705';
 
 export const THEMES = { system: 'Match my device', light: 'Light', dark: 'Dark', sepia: 'Sepia (warm paper)', black: 'Black (for OLED screens)', contrast: 'High contrast' };
 // Accent colour: [for light themes, for dark themes]

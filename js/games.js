@@ -1,5 +1,5 @@
 // Crossword mode, plus helpers shared with matching (match.js).
-import * as S from './store.js';
+import * as S from './store.js?v=20261128235705';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
