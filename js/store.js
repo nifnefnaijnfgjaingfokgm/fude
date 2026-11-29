@@ -1,5 +1,5 @@
 // Data loading, saved progress (localStorage) and flashcard scheduling (see srs.js).
-import * as R from './srs.js?v=20261129151552';
+import * as R from './srs.js?v=20261129170233';
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -98,7 +98,7 @@ export async function init() {
   const have = data.levels.map(l => l.level);
   if (!have.includes(state.settings.level)) state.settings.level = have.at(-1);
   if (state.settings.set) state.settings.set = ORDER.filter(l => have.includes(l) && state.settings.set.includes(l));
-  document.title = 'Fude · JLPT kanji';
+  document.title = 'Zakodou · JLPT kanji';
   const idx = await load('index');
   data.kanji = idx.kanji; data.aux = idx.aux; data.by = new Map(idx.kanji.map(k => [k.c, k]));
   buildSets();
@@ -140,6 +140,8 @@ export const COUNTS = {
   wordsearch: { label: 'Word search', unit: 'words', def: 8, min: 2, max: 40 },
   crossword: { label: 'Crossword', unit: 'words', def: 10, min: 3, max: 30 },
   challenge: { label: 'Challenge', unit: 'stages', def: 5, min: 1, max: 12 },
+  swim: { label: 'Swim & Eat', unit: 'kanji', def: 10, min: 3, max: 50 },
+  fishing: { label: 'Fishing', unit: 'fish', def: 10, min: 3, max: 50 },
 };
 export function countDefault(mode) {
   const c = COUNTS[mode], v = Math.round(+state.settings.counts?.[mode]);
@@ -220,7 +222,7 @@ export function progressOf(kanji) {
 
 /* ---------- Kanji history: what happened to each kanji in each exercise ---------- */
 export const MODES = { flash: 'Flashcards: reading', write: 'Flashcards: writing', quiz: 'Quiz', match: 'Matching', memory: 'Memory',
-  wordsearch: 'Word search', crossword: 'Crossword', draw: 'Drawing practice', challenge: 'Challenge' };
+  wordsearch: 'Word search', crossword: 'Crossword', draw: 'Drawing practice', challenge: 'Challenge', swim: 'Swim & Eat', fishing: 'Fishing', chase: 'Shark Chase' };
 let saveTimer;
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
 const histOf = c => (state.hist[c] ??= { x: {}, e: [] });

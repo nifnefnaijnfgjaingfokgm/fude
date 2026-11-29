@@ -1,13 +1,15 @@
-import * as S from './store.js?v=20261129151552';
-import * as D from './draw.js?v=20261129151552';
-import * as G from './games.js?v=20261129151552';
-import * as M from './match.js?v=20261129151552';
-import * as P from './puzzles.js?v=20261129151552';
-import * as H from './handwrite.js?v=20261129151552';
-import * as C from './challenge.js?v=20261129151552';
-import * as R from './srs.js?v=20261129151552';
-import * as Acc from './account.js?v=20261129151552';
-import * as Pf from './prefs.js?v=20261129151552';
+import * as S from './store.js?v=20261129170233';
+import * as D from './draw.js?v=20261129170233';
+import * as G from './games.js?v=20261129170233';
+import * as M from './match.js?v=20261129170233';
+import * as P from './puzzles.js?v=20261129170233';
+import * as H from './handwrite.js?v=20261129170233';
+import * as C from './challenge.js?v=20261129170233';
+import * as R from './srs.js?v=20261129170233';
+import * as Acc from './account.js?v=20261129170233';
+import * as F from './fish.js?v=20261129170233';
+import * as FG from './fishgames.js?v=20261129170233';
+import * as Pf from './prefs.js?v=20261129170233';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -26,6 +28,37 @@ const chip = c => {
   return inLevel ? `<a class="chip" href="${link(c)}">${body}</a>` : `<span class="chip">${body}</span>`;
 };
 
+/* ---------- Your fish: level, rank and the mascot ---------- */
+function fishCard() {
+  const L = F.levelInfo(), shown = !!document.querySelector('#fishranks:not([hidden])');
+  return `<div class="mascot">${F.fishSVG(L.rank, { label: `Your fish: ${L.fish.name}, level ${L.level}` })}</div>
+    <div class="fishinfo"><p class="muted small" style="margin:0">Your fish</p>
+      <h2>Lv ${L.level} · <span lang="ja">${L.fish.jp}</span> ${L.fish.name} <span class="muted small">(${L.fish.en})</span></h2>
+      <div class="xpbar" role="img" aria-label="${L.next ? `${L.xp - L.from} of ${L.next - L.from} XP to level ${L.level + 1}` : 'Top level'}"><i style="width:${Math.round(L.pct * 100)}%"></i></div>
+      <p class="small muted">${L.xp} XP${L.next ? ` · ${L.next - L.xp} XP to Lv ${L.level + 1}` : ''} · ${L.nextFish ? `grow into a <b>${L.nextFish.name}</b> (<span lang="ja">${L.nextFish.jp}</span>) at Lv ${L.nextRankLevel}` : 'you\'re the biggest fish in the sea!'}</p>
+      <p class="small muted">Learning a kanji grows your fish: +1 XP when you start it, +3 once it's known or marked as learned. <button class="linkbtn" id="ranksbtn" aria-expanded="${shown}">${shown ? 'Hide' : 'See'} all fish</button></p></div>
+    <div class="fishranks" id="fishranks" ${shown ? '' : 'hidden'}>${F.RANKS.map((r, i) => { const from = i === F.RANKS.length - 1 ? F.MAX_LEVEL : i * 10 + 1, to = i === F.RANKS.length - 1 ? '' : `–${i === F.RANKS.length - 2 ? 99 : i * 10 + 10}`;
+      return `<div class="${i > L.rank ? 'locked' : i === L.rank ? 'now' : ''}">${F.fishSVG(i, { label: r.name })}<b lang="ja">${r.jp}</b><span class="small">${r.name}</span><span class="small muted">Lv ${from}${to}</span></div>`; }).join('')}</div>`;
+}
+function wireFishCard(el) {
+  el?.querySelector('#ranksbtn')?.addEventListener('click', () => { const r = el.querySelector('#fishranks'); r.hidden = !r.hidden; el.querySelector('#ranksbtn').textContent = r.hidden ? 'See all fish' : 'Hide all fish'; el.querySelector('#ranksbtn').setAttribute('aria-expanded', !r.hidden); });
+}
+/** The header shows your current fish. */
+function paintSeal() { const el = document.getElementById('seal'); if (el && S.data.kanji.length) el.innerHTML = F.fishSVG(F.levelInfo().rank, { label: '' }); }
+/** Celebrate a new level (and a new fish every 10 levels). The level reached is remembered, so it only shows once. */
+function checkLevel() {
+  if (!S.data.kanji.length) return;
+  const L = F.levelInfo(), g = S.state.games, was = +g.fishLevel || 0;
+  if (!was) { g.fishLevel = L.level; S.save(); return paintSeal(); }
+  if (L.level <= was) return;
+  const grew = F.rankOf(L.level) > F.rankOf(was);
+  g.fishLevel = L.level; S.save(); paintSeal();
+  document.querySelector('.lvtoast')?.remove();
+  const t = document.createElement('div'); t.className = 'lvtoast' + (grew ? ' grew' : ''); t.setAttribute('role', 'status');
+  t.innerHTML = `${F.fishSVG(L.rank, { label: L.fish.name })}<div><b>Level up! Lv ${L.level}</b><span>${grew ? `You grew into a ${L.fish.name} (<span lang="ja">${L.fish.jp}</span>, ${L.fish.en})!` : `Keep going: ${L.nextFish ? `a ${L.nextFish.name} at Lv ${L.nextRankLevel}` : 'top of the sea'}.`}</span></div><button class="x" aria-label="Close">×</button>`;
+  document.body.append(t); t.querySelector('.x').onclick = () => t.remove(); setTimeout(() => t.isConnected && t.classList.add('out'), grew ? 6000 : 3500); setTimeout(() => t.remove(), grew ? 6600 : 4100);
+}
+
 /* ---------- Flashcards (home page) ---------- */
 function home(jump) {
   const due = S.dueCards().length, fresh = S.newCards().length, t = S.state.days[S.dayKey()] || { r: 0 };
@@ -41,6 +74,7 @@ function home(jump) {
     return [x.toLocaleDateString('en', { weekday: 'short' }), Object.entries(S.state.cards).filter(([id, c]) => data.by.has(id.slice(2)) && S.dueOf(c) >= a && S.dueOf(c) < b).length];
   });
   app.innerHTML = `<h1>Flashcards</h1>
+  <div class="card fishcard" id="fishcard">${fishCard()}</div>
   <div class="stats">
     <div class="stat"><b id="st-due">${due}</b>reviews due</div><div class="stat"><b id="st-new">${fresh}</b>new kanji ready</div>
     <div class="stat"><b id="st-streak">${S.streak()}</b>day streak</div><div class="stat"><b id="st-done">${t.r}</b>reviews today</div>
@@ -61,8 +95,10 @@ function home(jump) {
   // Flashcards run inside the page; the numbers at the top follow along.
   const stats = () => {
     const set = (id, v) => { const e = app.querySelector(id); if (e) e.textContent = v; };
+    const fc = app.querySelector('#fishcard'); if (fc) { fc.innerHTML = fishCard(); wireFishCard(fc); } checkLevel();
     set('#st-due', S.dueCards().length); set('#st-new', S.newCards().length); set('#st-streak', S.streak()); set('#st-done', (S.state.days[S.dayKey()] || { r: 0 }).r);
   };
+  wireFishCard(app.querySelector('#fishcard'));
   app.querySelector('#cstudy').onclick = () => { customStudy(app.querySelector('#fc'), stats); app.querySelector('#fc').scrollIntoView({ block: 'nearest' }); };
   study(app.querySelector('#fc'), stats).then(() => { if (jump) app.querySelector('#fc')?.scrollIntoView({ block: 'start' }); });
 }
@@ -116,7 +152,7 @@ async function kanjiPage(c) {
         ? '<span class="muted small">Learned kanji are left out of every exercise and review.</span><button class="btn main" id="relearn">Re-add to my study list</button>'
         : `<button class="btn" id="instudy">${S.inStudy(c) ? 'Remove from my study list' : 'Add to my study list'}</button><button class="btn" id="learn" title="Hide it from every exercise and review until you re-add it">Mark as learned</button>`}</p>
       <p class="msg" id="kmsg" aria-live="polite"></p></div></div>
-  <div class="card"><h2>Practise this kanji</h2><p class="row">${[['challenge', 'Challenge'], ['quiz', 'Quiz'], ['match', 'Matching'], ['memory', 'Memory'], ['wordsearch', 'Word search'], ['crossword', 'Crossword']]
+  <div class="card"><h2>Practise this kanji</h2><p class="row">${[['challenge', 'Challenge'], ['quiz', 'Quiz'], ['swim', 'Swim & Eat'], ['fishing', 'Fishing'], ['chase', 'Shark Chase'], ['match', 'Matching'], ['memory', 'Memory'], ['wordsearch', 'Word search'], ['crossword', 'Crossword']]
       .map(([p, t], i) => `<a class="btn ${i ? '' : 'main'}" href="#/${p}?k=${encodeURIComponent(c)}${p === 'challenge' ? '&go=1' : ''}">${t}</a>`).join('')}<a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a></p>
     <p class="small muted">A challenge takes <span lang="ja">${esc(c)}</span> through random tests and games. The games use <span lang="ja">${esc(c)}</span> and kanji related to it (from its words, look-alikes and its study set).</p></div>
   ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
@@ -701,16 +737,16 @@ function settings(jump, tab) {
   dIn.forEach(i => i.onchange = () => { const m = i.dataset.mode, c = S.COUNTS[m], n = S.setCountDefault(m, i.value); const fixed = String(n) !== i.value.trim(); i.value = n;
     S.tell(dmsg, fixed ? `${c.label} must be ${c.min} to ${c.max}, so it's set to ${n}.` : `${c.label} now starts with ${n} ${c.unit}.`, !fixed); });
   $('#dreset').onclick = () => { s.counts = { challenge: s.counts?.challenge }; S.save(); dIn.forEach(i => i.value = S.countDefault(i.dataset.mode)); S.tell(dmsg, 'Game sizes are back to their starting values.', true); };
-  $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.state)], { type: 'application/json' })); a.download = `fude-backup-${S.dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.state)], { type: 'application/json' })); a.download = `zakodou-backup-${S.dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   $('#im').onchange = async e => {
     try { const raw = JSON.parse(await e.target.files[0].text()); if (!raw.cards || !raw.settings) throw 0;
       if (!confirm('Replace the progress in this browser with the backup?')) return;
-      S.replaceState(raw); location.reload(); } catch { msg('That file is not a Fude backup.'); } };
+      S.replaceState(raw); location.reload(); } catch { msg('That file is not a Zakodou backup.'); } };
   $('#rs').onclick = () => { if (confirm('Erase all progress (flashcards, history, challenges and learned kanji)? This cannot be undone.')) { S.resetState(); msg('Progress erased.'); } };
 }
 function about() {
   const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
-  app.innerHTML = `<h1>Data sources and licenses</h1><div class="card"><ul>
+  app.innerHTML = `<h1>Data sources and licenses</h1><p class="muted">Zakodou (雑魚道, "the way of the small fry") is a free kanji study site: start as a tiny zako and grow into a bigger fish as you learn.</p><div class="card"><ul>
    <li>Kanji, vocabulary and component data come from KANJIDIC2, JMdict and KRADFILE, the property of the ${a('https://www.edrdg.org/', 'Electronic Dictionary Research and Development Group')}, used under the Group's ${a('https://www.edrdg.org/edrdg/licence.html', 'licence')} (CC BY-SA 4.0).</li>
    <li>Stroke data comes from ${a('https://kanjivg.tagaini.net/', 'KanjiVG')} © Ulrich Apel, ${a('https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY-SA 3.0')}.</li>
    <li>Example sentences come from the Tanaka Corpus, maintained by the ${a('https://tatoeba.org/', 'Tatoeba')} project, ${a('https://creativecommons.org/licenses/by/2.0/fr/', 'CC BY 2.0 FR')}.</li>
@@ -892,7 +928,7 @@ function progress() {
 }
 
 /* ---------- Games hub ---------- */
-const GAMES = [['challenge', '挑', 'Challenge', 'One kanji through random tests and games. Choose which ones, and how many stages.'], ['match', '合', 'Matching', 'Drag bouncing kanji onto their readings.'], ['memory', '記', 'Memory', 'Turn over cards two at a time to find pairs.'],
+const GAMES = [['challenge', '挑', 'Challenge', 'One kanji through random tests and games. Choose which ones, and how many stages.'], ['swim', '泳', 'Swim & Eat', 'Swim as a fish with a kanji on it and eat the food with its reading.'], ['fishing', '釣', 'Fishing', 'Hook the fish carrying the kanji that matches the clue.'], ['chase', '逃', 'Shark Chase', 'A shark is after you: eat the right readings to stay ahead. It speeds up!'], ['match', '合', 'Matching', 'Drag bouncing kanji onto their readings.'], ['memory', '記', 'Memory', 'Turn over cards two at a time to find pairs.'],
   ['wordsearch', '探', 'Word search', 'Drag a line across the grid to circle hidden words.'], ['crossword', '縦', 'Crossword', 'Type the readings of kanji words into the grid.']];
 function gamesHub() {
   app.innerHTML = `<h1>Games</h1><div class="gamegrid">${GAMES.map(([h, g, t, d]) => `<a class="card game" href="#/${h}"><span class="glyph" lang="ja" aria-hidden="true">${g}</span><span><b>${t}</b><span class="muted small">${d}</span></span></a>`).join('')}</div>`;
@@ -1009,9 +1045,10 @@ function paintAccountLink() {
 
 /* ---------- Router ---------- */
 function route() {
-  token++; keys = null; speechSynthesis?.cancel?.();
+  token++; keys = null; speechSynthesis?.cancel?.(); app._game = null;
+  checkLevel();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s'), new URLSearchParams(query).get('t')), account: () => { location.replace(`#/settings?s=account${arg ? '&t=' + arg : ''}`); }, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), swim: () => FG.swim({ app, link }), fishing: () => FG.fishing({ app, link }), chase: () => FG.chase({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s'), new URLSearchParams(query).get('t')), account: () => { location.replace(`#/settings?s=account${arg ? '&t=' + arg : ''}`); }, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
   const navPage = GAMES.some(x => x[0] === page) ? 'games' : page === 'study' ? '' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
@@ -1020,7 +1057,7 @@ function route() {
   Promise.resolve().then(pages[page] || home).then(() => { if (me === token) jpTitle(pages[page] ? page : ''); }).catch(fail);
 }
 // A small Japanese name after each page title.
-const JP = { '': '暗記カード', study: '暗記カード', quiz: 'クイズ', games: 'ゲーム', match: 'マッチング', memory: '神経衰弱', wordsearch: '言葉探し', crossword: 'クロスワード',
+const JP = { '': '暗記カード', study: '暗記カード', quiz: 'クイズ', games: 'ゲーム', match: 'マッチング', memory: '神経衰弱', wordsearch: '言葉探し', crossword: 'クロスワード', swim: '泳いで食べよう', fishing: '釣り', chase: 'サメから逃げろ',
   challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', account: 'アカウント', about: '出典', search: '検索' };
 function jpTitle(page) { const h = app.querySelector(':scope > h1, :scope > .stage > h1:first-child'); if (h && JP[page] && !h.querySelector('.jp-sub')) h.insertAdjacentHTML('beforeend', ` <span class="jp-sub" lang="ja">${JP[page]}</span>`); }
 const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Try reloading the page. If you opened index.html straight from a folder, start the site with start.bat instead.</p></div>`; };
@@ -1037,7 +1074,7 @@ addEventListener('hashchange', route);
 addEventListener('fude:remote', () => { Pf.apply(); route(); });
 S.init().then(() => {
   Pf.apply();
-  Acc.onChange(paintAccountLink); paintAccountLink(); Acc.boot();
+  Acc.onChange(paintAccountLink); paintAccountLink(); Acc.boot(); paintSeal();
   // Open on the chosen start page (only when the address has no page in it).
   const start = Pf.general().start; if (start !== 'home' && Pf.PAGES[start] && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', '#/' + start);
   route();

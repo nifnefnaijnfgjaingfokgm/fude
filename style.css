@@ -486,3 +486,89 @@ nav a.warn::after { content: ' !'; color: var(--shu); font-weight: 800; }
 .stroke-box path.s.ghost { stroke: var(--line); }
 .stroke-box path.mine { stroke-linecap: round; stroke-linejoin: round; }
 .wslist .rv-btn { margin-left: .3rem; font-size: .75rem; }
+
+/* ---------- Zakodou: fish ---------- */
+.fishseal { background: radial-gradient(circle at 50% 40%, #e7f6fb, #9fd3e8); padding: 2px; overflow: hidden; }
+.fishseal svg { width: 100%; height: 100%; }
+.brandname { display: flex; flex-direction: column; line-height: 1.05; }
+.brandname small { font-size: .62rem; letter-spacing: .25em; opacity: .8; font-weight: 500; font-family: var(--jp-serif); }
+.fishcard { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; gap: 1rem; align-items: center; position: relative; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ai) 10%, var(--card)), var(--card)); }
+.fishcard .mascot svg { width: 100%; animation: bob 3.2s ease-in-out infinite; filter: drop-shadow(0 6px 6px rgb(0 0 0 / .15)); }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-7px) rotate(2deg); } }
+:root[data-motion=reduce] .fishcard .mascot svg, :root[data-motion=reduce] .fishseal svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion=full]) .fishcard .mascot svg { animation: none; } }
+.fishcard h2 { margin: .1rem 0 .4rem; }
+.xpbar { height: .7rem; border-radius: 99px; background: var(--ai-soft); overflow: hidden; } .xpbar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--ai), #7ad6c2); }
+.fishranks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .6rem; }
+.fishranks > div { display: flex; flex-direction: column; align-items: center; text-align: center; padding: .4rem; border-radius: 10px; border: 1px solid var(--line); }
+.fishranks > div.now { border-color: var(--ai); background: var(--ai-soft); }
+.fishranks > div.locked svg { filter: grayscale(1) brightness(.55); opacity: .6; }
+.fishranks svg { width: 5rem; }
+.lvtoast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 50; display: flex; gap: .8rem; align-items: center; max-width: min(30rem, 92vw);
+  background: var(--card); color: var(--ink); border: 2px solid var(--ai); border-radius: 16px; padding: .6rem .9rem; box-shadow: 0 12px 30px rgb(0 0 0 / .25); animation: pop .35s ease-out; }
+.lvtoast.grew { border-color: #e8b03a; }
+.lvtoast svg { width: 5rem; flex: none; } .lvtoast div { display: flex; flex-direction: column; } .lvtoast .x { border: 0; background: none; color: var(--soft); font-size: 1.3rem; cursor: pointer; }
+.lvtoast.out { opacity: 0; transition: opacity .5s; }
+@keyframes pop { from { transform: translate(-50%, 20px) scale(.9); opacity: 0; } }
+.endfish svg { width: 9rem; animation: bob 3.2s ease-in-out infinite; }
+/* Pond games */
+.pond { position: relative; height: min(62vh, 30rem); border-radius: 16px; overflow: hidden; outline-offset: 3px; touch-action: none; user-select: none;
+  background: linear-gradient(180deg, #8fd3ef 0%, #3d9ccc 45%, #1c5f8f 100%); box-shadow: inset 0 0 40px rgb(0 0 0 / .2); }
+.pond::before { content: ''; position: absolute; inset: auto 0 0; height: 2.2rem; background: radial-gradient(ellipse at 20% 100%, #d9c48f 0 40%, transparent 41%), radial-gradient(ellipse at 70% 100%, #cdb57c 0 45%, transparent 46%); opacity: .8; }
+.pond::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(100deg, rgb(255 255 255 / .06) 0 12px, transparent 12px 60px); }
+.swimhud { justify-content: space-between; font-weight: 700; margin-bottom: .5rem; }
+.swimmer { position: absolute; left: 0; top: 0; width: 110px; transform-origin: 0 0; z-index: 2; pointer-events: none; }
+.swimmer svg { width: 110px; display: block; }
+.food { position: absolute; left: 0; top: 0; min-width: 64px; height: 44px; padding: 0 .5rem; display: grid; place-items: center; border-radius: 22px; z-index: 1;
+  background: radial-gradient(circle at 35% 30%, #fff8e6, #f2c46a); color: #3a2a08; font-weight: 800; font-size: 1.05rem; box-shadow: 0 3px 0 #c79a3c, 0 6px 12px rgb(0 0 0 / .2); }
+.food.eaten { transition: transform .25s, opacity .25s; opacity: 0; } .food.yuck { background: #e88; color: #400; opacity: .6; transition: opacity .4s; }
+.pondmsg { position: absolute; left: .8rem; right: .8rem; bottom: .4rem; margin: 0; z-index: 3; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+.pondmsg.ok { color: #c9ffe6; } .pondmsg.no { color: #ffd0d0; }
+.clue-big { font-size: 1.25rem; text-align: center; margin: .2rem 0 .6rem; }
+.fishpond .boat { position: absolute; top: .3rem; left: 50%; transform: translateX(-50%); font-size: 2rem; z-index: 2; }
+.swimfish { position: absolute; left: 0; top: 0; width: 120px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 1; }
+.swimfish svg { width: 120px; display: block; filter: drop-shadow(0 4px 4px rgb(0 0 0 / .25)); }
+.swimfish .key { position: absolute; top: 0; left: 50%; font-size: .7rem; background: rgb(255 255 255 / .85); color: #123; }
+.swimfish:focus-visible svg { outline: 3px solid #fff; border-radius: 10px; }
+.swimfish.caught { transition: transform .8s ease-in, opacity .8s; opacity: 0; transform: translate(45%, -120px) rotate(-20deg) !important; }
+.swimfish.fled { opacity: .45; }
+@media (max-width: 560px) { .fishcard { grid-template-columns: 6rem 1fr; } .swimfish, .swimfish svg { width: 92px; } }
+
+/* Shark Chase */
+.chasepond { background: linear-gradient(180deg, #7cc9ea 0%, #2f86b8 50%, #164f7a 100%); }
+.chasepond::after { animation: river 1.2s linear infinite; }
+@keyframes river { to { background-position: -60px 0; } }
+:root[data-motion=reduce] .chasepond::after { animation: none; }
+.shark { position: absolute; left: 0; top: 0; width: 150px; z-index: 2; pointer-events: none; }
+.shark svg { width: 150px; display: block; filter: drop-shadow(0 6px 6px rgb(0 0 0 / .3)); }
+.shark.bite svg { animation: bite .9s ease-in forwards; }
+@keyframes bite { 40% { transform: translateX(30px) scale(1.15); } 100% { transform: translateX(160px) scale(1.25); } }
+.chaser { width: 100px; } .chaser svg { width: 100px; }
+.food.gone { opacity: 0; transition: opacity .3s; }
+.pond.hurt { animation: hurt .45s; }
+@keyframes hurt { 25% { box-shadow: inset 0 0 0 6px rgb(255 80 80 / .7); transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+.gapmeter { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.gapmeter > div { flex: 1; height: .8rem; border-radius: 99px; background: var(--shu-soft); overflow: hidden; }
+.gapmeter i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7ad6c2, var(--ok)); }
+.gapmeter i.warn { background: linear-gradient(90deg, #f2c46a, #e8a03a); } .gapmeter i.danger { background: var(--shu); }
+.gm-shark { font-size: 1.3rem; }
+
+/* Ocean scenery in the game ponds */
+.pond.decorated::before { display: none; }
+.scenery { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.deco { position: absolute; left: 0; right: 0; bottom: 0; background-repeat: repeat-x; background-position: 0 100%; }
+.deco.far { bottom: 18px; } .deco.school { top: 8%; bottom: auto; } .deco.reef { bottom: 22px; } .deco.sand { bottom: 0; z-index: 2; }
+.kelps { position: absolute; left: 0; bottom: 26px; height: 160px; width: calc(100% + 720px); z-index: 1; }
+.kelp { position: absolute; bottom: 0; transform-origin: 50% 100%; animation: sway 4.5s ease-in-out infinite alternate; }
+@keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.bubbles i { position: absolute; bottom: -12px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .55); background: rgb(255 255 255 / .12); animation: rise linear infinite; }
+@keyframes rise { to { transform: translate(14px, -720px); opacity: 0; } }
+.pond:not(.chasepond) .deco.school { animation: drift 80s linear infinite; }
+@keyframes drift { to { background-position-x: -1000px; } }
+:root[data-motion=reduce] .kelp, :root[data-motion=reduce] .bubbles i, :root[data-motion=reduce] .pond .deco.school { animation: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion=full]) :is(.kelp, .bubbles i, .pond .deco.school) { animation: none; } }
+.pond .swimmer, .pond .food, .pond .shark, .pond .swimfish, .pond .boat { z-index: 3; } .pond .pondmsg { z-index: 4; }
+/* Shark Chase: almost the whole screen wide */
+.stage.card.chasegame { width: min(96vw, 1400px); max-width: none; margin-left: calc((100% - min(96vw, 1400px)) / 2); }
+.chasepond { height: min(68vh, 36rem); }

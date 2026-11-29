@@ -1,7 +1,7 @@
 // Word search and memory: two more games built on the same kanji and words.
-import * as S from './store.js?v=20261129151552';
-import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129151552';
-import { makePairs } from './match.js?v=20261129151552';
+import * as S from './store.js?v=20261129170233';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129170233';
+import { makePairs } from './match.js?v=20261129170233';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const pickOne = a => a[Math.random() * a.length | 0];
@@ -253,7 +253,7 @@ export async function memory({ app, link }) {
       const cols = split ? (m <= 6 ? 3 : m <= 8 ? 4 : m <= 12 ? Math.ceil(m / 2) : many(m)) : m <= 8 ? 4 : m <= 10 ? 5 : m <= 12 ? 6 : many(2 * m);
       const rows = split ? 2 * Math.ceil(m / cols) : Math.ceil(2 * m / cols);
       const btn = (c, j) => `<button class="mc ${c.side === 'l' ? (kind === 'word' ? 'k w' : 'k') : kind === 'meaning' ? 'm' : 'r'}" data-j="${j}" aria-label="Card ${j + 1}, face down">
-          <span class="mc-in"><span class="mc-back" aria-hidden="true">${split && c.side === 'r' ? (kind === 'meaning' ? '意' : 'あ') : '筆'}</span><span class="mc-face" ${c.side === 'l' || kind !== 'meaning' ? 'lang="ja"' : ''}>${esc(c.text)}</span></span></button>`;
+          <span class="mc-in"><span class="mc-back" aria-hidden="true">${split && c.side === 'r' ? (kind === 'meaning' ? '意' : 'あ') : '魚'}</span><span class="mc-face" ${c.side === 'l' || kind !== 'meaning' ? 'lang="ja"' : ''}>${esc(c.text)}</span></span></button>`;
       const grid = (from, to, label) => `<div class="mem${split ? ' grp' : ''}" role="group" ${label ? `aria-label="${label}"` : ''} style="--cols:${cols};--rows:${rows}">${cards.slice(from, to).map((c, k) => btn(c, from + k)).join('')}</div>`;
       const board = split
         ? `<p class="mem-label">${kind === 'word' ? 'Words' : 'Kanji'}</p>${grid(0, m, kind === 'word' ? 'Words' : 'Kanji')}<p class="mem-label">${kind === 'meaning' ? 'Meanings' : 'Readings'}</p>${grid(m, 2 * m, kind === 'meaning' ? 'Meanings' : 'Readings')}`

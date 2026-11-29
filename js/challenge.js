@@ -1,10 +1,10 @@
 // Challenge mode: one kanji through a number of stages, picked at random (and in random order) from the
 // tests and games ticked in the challenge options. Stages can be skipped and come back to.
-import * as S from './store.js?v=20261129151552';
-import * as D from './draw.js?v=20261129151552';
-import { buildSearch } from './puzzles.js?v=20261129151552';
-import { bounceBoard } from './match.js?v=20261129151552';
-import { layout } from './games.js?v=20261129151552';
+import * as S from './store.js?v=20261129170233';
+import * as D from './draw.js?v=20261129170233';
+import { buildSearch } from './puzzles.js?v=20261129170233';
+import { bounceBoard } from './match.js?v=20261129170233';
+import { layout } from './games.js?v=20261129170233';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const toHira = S.typedKana;
@@ -425,7 +425,7 @@ const STAGE_UI = {
     const list = distinct(shuffle(words)).slice(0, 4), m = list.length;
     const cards = [...shuffle(list.map((w, i) => ({ i, side: 'l', text: w.w }))), ...shuffle(list.map((w, i) => ({ i, side: 'r', text: w.r })))];
     const hidden = c => `Face-down ${c.side === 'l' ? 'word' : 'reading'} card`;
-    const btn = (c, n) => `<button class="mc ${c.side === 'l' ? 'k w' : 'r'}" data-n="${n}" aria-label="${hidden(c)}"><span class="mc-in"><span class="mc-back" aria-hidden="true">${c.side === 'l' ? '筆' : 'あ'}</span><span class="mc-face" lang="ja">${esc(c.text)}</span></span></button>`;
+    const btn = (c, n) => `<button class="mc ${c.side === 'l' ? 'k w' : 'r'}" data-n="${n}" aria-label="${hidden(c)}"><span class="mc-in"><span class="mc-back" aria-hidden="true">${c.side === 'l' ? '魚' : 'あ'}</span><span class="mc-face" lang="ja">${esc(c.text)}</span></span></button>`;
     const grid = (from, label) => `<p class="mem-label">${label}</p><div class="mem grp" role="group" aria-label="${label}" style="--cols:${m};--rows:2">${cards.slice(from, from + m).map((c, k) => btn(c, from + k)).join('')}</div>`;
     body.innerHTML = grid(0, 'Words') + grid(m, 'Readings');
     const els = [...body.querySelectorAll('.mc')], seen = new Set(), done = new Set();

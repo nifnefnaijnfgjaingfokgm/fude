@@ -1,4 +1,6 @@
-# Fude 筆
+# Zakodou 雑魚道
+
+Start as a tiny zako (small fry) and grow into a bigger fish every 10 levels by learning kanji.
 
 A free kanji study site covering all JLPT levels, N5 to N1 (2,211 kanji).
 
