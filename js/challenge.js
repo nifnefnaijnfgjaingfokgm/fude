@@ -1,10 +1,10 @@
 // Challenge mode: one kanji through a number of stages, picked at random (and in random order) from the
 // tests and games ticked in the challenge options. Stages can be skipped and come back to.
-import * as S from './store.js?v=20261129143333';
-import * as D from './draw.js?v=20261129143333';
-import { buildSearch } from './puzzles.js?v=20261129143333';
-import { bounceBoard } from './match.js?v=20261129143333';
-import { layout } from './games.js?v=20261129143333';
+import * as S from './store.js?v=20261129145311';
+import * as D from './draw.js?v=20261129145311';
+import { buildSearch } from './puzzles.js?v=20261129145311';
+import { bounceBoard } from './match.js?v=20261129145311';
+import { layout } from './games.js?v=20261129145311';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const toHira = S.typedKana;
@@ -107,15 +107,16 @@ export async function challenge({ app, link }) {
       <p class="row">${focus && cur?.c !== focus ? `<button class="btn main" id="thisk">Challenge <span lang="ja">${esc(focus)}</span></button>` : ''}${cur ? `<button class="btn ${focus && cur.c !== focus ? '' : 'main'}" id="resume">Continue${focus && cur.c !== focus ? ` <span lang="ja">${esc(cur.c)}</span>` : ''}</button><button class="btn" id="fresh">Start a different one</button>`
         : `<button class="btn ${focus ? '' : 'main'}" id="fresh">${focus ? 'A kanji from my study sets' : 'Take a challenge'}</button>`}<button class="btn" id="random">Random kanji from any level</button></p>
       <p class="small muted">${o.stages} stage${o.stages === 1 ? '' : 's'}, from ${o.types.length} of ${Object.keys(STAGES).length} test and game types · <a href="#/settings?s=challenge">Change challenge options</a></p></div>
-    <div class="card"><h2>Recent challenges</h2>${log.length ? `<table class="hist"><thead><tr><th>Kanji</th><th>Date</th><th>Result</th><th>Mistakes</th></tr></thead><tbody>
+    <div class="card"><h2>Recent challenges</h2>${log.length ? `<table class="hist"><thead><tr><th>Kanji</th><th>Date</th><th>Result</th><th>Mistakes</th><th><span class="sr">Again</span></th></tr></thead><tbody>
       ${log.map(x => `<tr><td><a class="hk" lang="ja" href="${link(x.c)}">${esc(x.c)}</a></td><td class="small">${esc(x.date)}</td>
-        <td>${x.done ? (x.perfect ? '<span class="inset">Passed, no mistakes</span>' : 'Passed') : `<span class="muted">${x.stagesDone} of ${x.stages} stages</span>`}</td><td>${x.mistakes}</td></tr>`).join('')}</tbody></table>`
+        <td>${x.done ? (x.perfect ? '<span class="inset">Passed, no mistakes</span>' : 'Passed') : `<span class="muted">${x.stagesDone} of ${x.stages} stages</span>`}</td><td>${x.mistakes}</td><td><button class="btn small" data-rep="${esc(x.c)}" title="A new challenge for ${esc(x.c)}">Again</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">None yet.</p>'}</div>`;
   const begin = c => { st.cur = makeChallenge(c, det, sents, strokes); S.save(); run(app, link, det, sents, strokes); };
   app.querySelector('#resume')?.addEventListener('click', () => run(app, link, det, sents, strokes));
   app.querySelector('#fresh').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, false, sents, strokes)); };
   app.querySelector('#random').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, true, sents, strokes)); };
   app.querySelector('#thisk')?.addEventListener('click', () => { if (cur) logIt(cur); begin(focus); });
+  app.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { if (cur) logIt(cur); begin(b.dataset.rep); });
 }
 
 const intro = o => `A challenge takes one kanji through ${o.stages} stage${o.stages === 1 ? '' : 's'}, picked at random from the tests and games chosen in Settings, in random order.
@@ -190,12 +191,16 @@ function run(app, link, det, sents, strokes) {
   const finish = () => {
     keyHandler = null; logIt(ch);
     const total = ch.stages.reduce((a, x) => a + x.mistakes + x.help, 0);
-    app.innerHTML = `<div class="stage card"><p class="chal-k big-k" lang="ja">${esc(ch.c)}</p><h1>${total ? 'Challenge passed!' : 'Perfect challenge!'}</h1>
+    app.innerHTML = `<div class="stage card"><p class="chal-k big-k" lang="ja">${esc(ch.c)}</p><h1>${ch.stages.some(x => x.gaveUp) ? 'Challenge finished' : total ? 'Challenge passed!' : 'Perfect challenge!'}</h1>
       <p>${esc(k.m.slice(0, 3).join(', '))}</p>
-      <table class="hist" style="text-align:left"><tbody>${ch.stages.map(x => `<tr><td>${STAGES[x.type].name}</td><td>${!x.mistakes && !x.help ? '<span class="inset">✓ No mistakes</span>'
+      <table class="hist" style="text-align:left"><tbody>${ch.stages.map(x => `<tr><td>${STAGES[x.type].name}</td><td>${x.gaveUp ? '<span class="no">Gave up</span>' : !x.mistakes && !x.help ? '<span class="inset">✓ No mistakes</span>'
         : `${x.mistakes} mistake${x.mistakes === 1 ? '' : 's'}${x.help ? `, ${x.help} hint${x.help === 1 ? '' : 's'}` : ''}`}</td></tr>`).join('')}</tbody></table>
-      <p class="row" style="justify-content:center"><a class="btn" href="${link(ch.c)}">Open <span lang="ja">${esc(ch.c)}</span></a><button class="btn main" id="again">Another challenge</button><a class="btn" href="#/challenge">Challenge home</a></p></div>`;
-    app.querySelector('#again').onclick = () => { store().cur = makeChallenge(nextKanji(det, false, sents, strokes), det, sents, strokes); S.save(); run(app, link, det, sents, strokes); };
+      <p class="row" style="justify-content:center"><a class="btn" href="${link(ch.c)}">Open <span lang="ja">${esc(ch.c)}</span></a><button class="btn" id="repeat">Repeat this challenge</button><button class="btn" id="redo">Same kanji, new stages</button><button class="btn main" id="again">Another challenge</button><a class="btn" href="#/challenge">Challenge home</a></p></div>`;
+    const go = c => { S.save(); run(app, link, det, sents, strokes); };
+    app.querySelector('#again').onclick = () => { store().cur = makeChallenge(nextKanji(det, false, sents, strokes), det, sents, strokes); go(); };
+    // Repeat: the same kanji and the same stages in the same order, from the start.
+    app.querySelector('#repeat').onclick = () => { store().cur = { ...ch, id: Date.now().toString(36), date: S.dayKey(), finished: false, stages: ch.stages.map(x => ({ type: x.type, done: false, mistakes: 0, help: 0 })) }; go(); };
+    app.querySelector('#redo').onclick = () => { store().cur = makeChallenge(ch.c, det, sents, strokes); go(); };
   };
   show(at);
 }
@@ -247,9 +252,20 @@ const STAGE_UI = {
     const grid = g.map(x => x ?? pick(filler)), found = new Set();
     body.innerHTML = `<div class="ch-ws"><div class="wsgrid" id="cgrid" style="--n:${size}">${grid.map((x, i) => `<span lang="ja" data-i="${i}">${esc(x)}</span>`).join('')}
         <svg viewBox="0 0 ${size} ${size}" aria-hidden="true"><g id="clines"></g><line id="csel" visibility="hidden"/></svg></div>
-      <div><ul class="wslist plain" id="clist">${placed.map((p, i) => `<li data-i="${i}"><span lang="ja">${esc(p.w)}</span> <span class="muted small">${esc(p.g)}</span> <span class="rv" lang="ja" hidden>${esc(p.r)}</span></li>`).join('')}</ul>
-        <button class="btn" id="showr">Show the readings</button></div></div>`;
-    body.querySelector('#showr').onclick = e => { help(); body.querySelectorAll('.rv').forEach(x => x.hidden = false); e.target.disabled = true; say('Readings shown.'); };
+      <div><ul class="wslist plain" id="clist">${placed.map((p, i) => `<li data-i="${i}"><span lang="ja">${esc(p.w)}</span> <span class="muted small">${esc(p.g)}</span> <span class="rv" lang="ja" hidden>${esc(p.r)}</span><button class="rv-btn" data-i="${i}" aria-label="Show the reading for ${esc(p.w)}">reading?</button></li>`).join('')}</ul>
+        <p class="row"><button class="btn small" id="chint">Hint</button><button class="btn small" id="showr">Show a reading</button></p></div></div>`;
+    // The same hints as the Word search game: show one word's reading, or highlight where a word starts (more squares each time).
+    const shownR = new Set(), cells0 = () => [...body.querySelectorAll('#cgrid span[data-i]')];
+    const showReading = i => { if (i < 0 || shownR.has(i) || found.has(i)) return; shownR.add(i); help(); const li = body.querySelector(`#clist [data-i="${i}"]`); li.querySelector('.rv').hidden = false; li.querySelector('.rv-btn')?.remove(); say(`${placed[i].w} is read ${placed[i].r}.`); };
+    body.querySelector('#clist').addEventListener('click', e => { const b = e.target.closest('.rv-btn'); if (b) showReading(+b.dataset.i); });
+    body.querySelector('#showr').onclick = () => showReading(placed.findIndex((q, j) => !found.has(j) && !shownR.has(j)));
+    let hinted = -1, hintN = 0;
+    body.querySelector('#chint').onclick = () => {
+      if (hinted < 0 || found.has(hinted)) { const left = placed.map((q, j) => j).filter(j => !found.has(j)); if (!left.length) return; hinted = pick(left); hintN = 0; }
+      const q = placed[hinted]; hintN = Math.min(q.cells.length, hintN + 1); help();
+      cells0().forEach(c => c.classList.remove('hint')); q.cells.slice(0, hintN).forEach(i => cells0()[i].classList.add('hint'));
+      say(`Hint for ${q.w}: ${hintN === 1 ? 'it starts on the highlighted square.' : hintN < q.cells.length ? `the first ${hintN} letters are highlighted.` : 'the whole word is highlighted.'}`);
+    };
     const el = body.querySelector('#cgrid'), sel = body.querySelector('#csel');
     const ctr = i => [i % size + .5, (i / size | 0) + .5];
     const line = (node, a, b) => { const [x1, y1] = ctr(a), [x2, y2] = ctr(b); Object.entries({ x1, y1, x2, y2 }).forEach(([q, v]) => node.setAttribute(q, v)); };
@@ -269,7 +285,8 @@ const STAGE_UI = {
       const s = cs.map(i => grid[i]).join(''), rv = [...s].reverse().join(''), hit = placed.findIndex((p, i) => !found.has(i) && (p.s === s || p.s === rv));
       if (hit < 0) return miss(`No word there: ${s}`);
       found.add(hit); const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.setAttribute('class', 'l' + found.size % 6); line(ln, cs[0], cs.at(-1)); body.querySelector('#clines').append(ln);
-      body.querySelector(`#clist [data-i="${hit}"]`).classList.add('done'); body.querySelector(`#clist [data-i="${hit}"] .rv`).hidden = false;
+      body.querySelector(`#clist [data-i="${hit}"]`).classList.add('done'); body.querySelector(`#clist [data-i="${hit}"] .rv`).hidden = false; body.querySelector(`#clist [data-i="${hit}"] .rv-btn`)?.remove();
+      if (hit === hinted) { cells0().forEach(c => c.classList.remove('hint')); hinted = -1; }
       if (found.size === placed.length) pass(); else say(`${placed[hit].w}（${placed[hit].r}）`, true);
     };
     el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); const c = cellAt(e); drag = { from: c, cs: [c], moved: false }; line(sel, c, c); sel.setAttribute('visibility', 'visible'); });
@@ -287,10 +304,13 @@ const STAGE_UI = {
       const w = list[n];
       body.innerHTML = `<p class="big-k word" lang="ja">${esc(w.w)}</p><p>${esc(w.g)} <span class="muted small">(${n + 1} of ${list.length})</span></p>
         <form class="row" id="tform"><input type="text" id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type romaji or kana" aria-label="Reading" style="flex:1 1 12rem;max-width:20rem">
-        <button class="btn main">Check</button><button class="btn" type="button" id="tshow">Show answer</button></form><p class="muted small" id="tlive" lang="ja"></p>`;
+        <button class="btn main">Check</button><button class="btn" type="button" id="thint">Hint: one kana</button><button class="btn" type="button" id="tshow">Show answer</button></form><p class="muted small" id="tlive" lang="ja"></p><p class="small" id="thtext" lang="ja" hidden></p>`;
       const input = body.querySelector('#tin'), live = body.querySelector('#tlive');
       input.oninput = () => live.textContent = input.value ? toHira(input.value) : '';
       input.focus();
+      let shown = 0;
+      body.querySelector('#thint').onclick = () => { if (shown >= [...w.r].length) return; help(); shown++; const t = body.querySelector('#thtext'); t.hidden = false;
+        t.textContent = `Starts with: ${[...w.r].slice(0, shown).join('')}${shown < [...w.r].length ? '…' : ''} (${[...w.r].length} kana)`; input.focus(); };
       body.querySelector('#tshow').onclick = () => { help(); live.textContent = ''; say(`It's read ${w.r}. Type it to carry on.`); input.value = ''; input.focus(); };
       body.querySelector('#tform').onsubmit = e => {
         e.preventDefault(); const got = toHira(input.value); if (!got) return;
@@ -300,16 +320,50 @@ const STAGE_UI = {
     };
     draw();
   },
-  draw({ body, k, strokes, help, pass, say, stage }) {
-    let guide = false, p;
-    body.innerHTML = `<p class="center">${esc(k.m.slice(0, 3).join(', '))} · <span lang="ja">${esc(readings(k))}</span></p><div id="cbox" class="center"></div>
-      <div class="row" style="justify-content:center"><button class="btn" id="cg">Show outline</button><button class="btn" id="ch">Hint</button><button class="btn" id="cr">Start over</button></div>`;
-    const svg = D.makeBox('Writing area'); svg.style.width = 'min(18rem, 100%)'; body.querySelector('#cbox').append(svg);
-    const begin = () => p = D.practice(svg, strokes[k.c], { guide, onMessage: (t, ok) => say(t, ok), onDone: r => { stage.mistakes += r.mistakes; stage.help += r.hints; pass(r.mistakes || r.hints ? `Done, with ${r.mistakes} retr${r.mistakes === 1 ? 'y' : 'ies'}.` : 'Perfect!'); } });
-    begin();
-    body.querySelector('#cg').onclick = () => { if (!guide) help(); guide = !guide; begin(); };
-    body.querySelector('#ch').onclick = () => p.hint();
-    body.querySelector('#cr').onclick = begin;
+  draw({ body, k, det, strokes, help, pass, say, stage }) {
+    // Works like the Kanji Draw stage of Kanshudo's Kanji Challenge: draw it from its meaning and reading,
+    // with up to 10 wrong strokes, and a few limited helps. Passing shows the answer and counts as giving up.
+    const st = strokes[k.c], LIMIT = 10, parts = (det[k.c]?.p || []).filter(x => x !== k.c), note = S.noteOf(k.c);
+    let right = 0, wrong = 0, glimpses = 2, nexts = Math.min(5, Math.max(1, st.length - 1)), over = false;
+    const partName = x => data.aux[x]?.[0] || data.by.get(x)?.m[0] || '';
+    body.innerHTML = `<p class="center ch-ask">Draw the kanji with ${st.length} stroke${st.length === 1 ? '' : 's'} that means <b>'${esc(k.m.slice(0, 2).join(', '))}'</b>:<br>
+        <span lang="ja" class="ch-read">${esc(readings(k))}</span></p>
+      <div class="ch-score"><span>Strokes<b>${st.length}</b></span><span>Correct<b class="ok" id="dok">0</b></span><span>Incorrect<b class="no"><span id="dno">0</span> / ${LIMIT}</b></span></div>
+      <div class="ch-draw"><div id="cbox"></div>
+        <div class="ch-help"><b>Need some help?</b>
+          ${note ? `<div><span>Show me my note for this kanji</span><button class="btn small" id="hnote">Show</button></div>` : ''}
+          <div><span>Show me the component names</span><button class="btn small" id="hparts" ${parts.length ? '' : 'disabled'}>${parts.length ? 'Show' : 'None'}</button></div>
+          <div><span>Show me a glimpse of the kanji (<span id="gl">${glimpses}</span> left)</span><button class="btn small" id="hglimpse">Show</button></div>
+          <div><span>Show me the next stroke (<span id="nx">${nexts}</span> left)</span><button class="btn small" id="hnext">Show</button></div>
+          <div><span>This one's too difficult! <span class="muted small">(shows the answer; counts as giving up this stage)</span></span><button class="btn small danger" id="hpass">Pass</button></div>
+          <div class="ch-helpout" id="hout" aria-live="polite"></div></div></div>`;
+    const $ = id => body.querySelector(id), out = $('#hout'), svg = D.makeBox('Writing area');
+    svg.style.width = 'min(18rem, 100%)'; $('#cbox').append(svg);
+    const used = new Set(), once = what => { if (!used.has(what)) { used.add(what); help(); } };
+    const lock = () => { over = true; body.querySelectorAll('.ch-help button').forEach(x => x.disabled = true); };
+    const giveUp = why => {
+      if (over) return; lock(); stage.gaveUp = true; stage.mistakes = Math.max(stage.mistakes, wrong, 1);
+      svg.onpointerdown = null; D.animate(svg, st); pass(why);
+    };
+    const p = D.practice(svg, st, { guide: false, autoHint: false,
+      onMessage: (t, ok) => {
+        if (ok === true && !/^Done|^Perfect/.test(t)) $('#dok').textContent = ++right;
+        if (ok === false) { $('#dno').textContent = ++wrong; if (wrong >= LIMIT) return giveUp(`${LIMIT} wrong strokes: here is ${k.c}. Watch its stroke order.`); }
+        say(t, ok);
+      },
+      onDone: r => { if (over) return; lock(); $('#dok').textContent = st.length; stage.mistakes += r.mistakes; stage.help += r.hints;
+        pass(r.mistakes || r.hints || used.size ? `Done, with ${r.mistakes} wrong stroke${r.mistakes === 1 ? '' : 's'}${r.hints || used.size ? ' and some help' : ''}.` : 'Perfect!'); } });
+    $('#hnote')?.addEventListener('click', () => { once('note'); out.innerHTML = `<b>Your note:</b> ${esc(note).replace(/\n/g, '<br>')}`; });
+    $('#hparts').onclick = () => { once('parts'); out.innerHTML = `<b>Components:</b> ${parts.map(x => `<span lang="ja">${esc(x)}</span> ${esc(partName(x))}`).join(' · ')}`; };
+    $('#hglimpse').onclick = () => {
+      if (!glimpses || over) return; glimpses--; $('#gl').textContent = glimpses; help(); if (!glimpses) $('#hglimpse').disabled = true;
+      // A glimpse: the whole kanji for a moment, under your drawing.
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'glimpse');
+      for (const d of st) { const q = document.createElementNS('http://www.w3.org/2000/svg', 'path'); q.setAttribute('d', d); q.setAttribute('class', 's glimpse'); g.append(q); }
+      svg.append(g); setTimeout(() => g.remove(), 1200);
+    };
+    $('#hnext').onclick = () => { if (!nexts || over) return; nexts--; $('#nx').textContent = nexts; if (!nexts) $('#hnext').disabled = true; p.hint(); };
+    $('#hpass').onclick = () => giveUp(`The answer is ${k.c}. Watch its stroke order. This stage counts as given up.`);
   },
   match({ body, words, miss, pass }) {
     const list = distinct(shuffle(words)).slice(0, 4), L = shuffle(list.map((w, i) => i)), R = shuffle(list.map((w, i) => i));

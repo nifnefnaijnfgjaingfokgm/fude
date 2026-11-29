@@ -69,13 +69,15 @@ export function checkStroke(userPts, d) {
   return '';
 }
 
-/** Interactive practice. opts: {guide, onMessage(text, ok), onDone({mistakes, hints})} */
+/** Interactive practice. opts: {guide, snap (default on), onMessage(text, ok), onDone({mistakes, hints})}
+ *  Returns controls: restart(keepCounts), hint, undo (clear last stroke), setGuide(on), setSnap(on). */
 export function practice(svg, strokes, opts) {
-  let at = 0, mistakes = 0, hints = 0, missed = 0, pts = null, live = null;
+  let at = 0, mistakes = 0, hints = 0, missed = 0, pts = null, live = null, done = [];
   const clear = () => svg.querySelectorAll('path.s,text').forEach(e => e.remove());
-  const start = () => {
-    clear(); at = mistakes = hints = missed = 0; pts = live = null;
-    if (opts.guide) strokes.forEach(d => svg.append(el('path', { class: 's ghost', d })));
+  const ghosts = () => { svg.querySelectorAll('.ghost').forEach(e => e.remove()); if (opts.guide) svg.prepend(...strokes.map(d => el('path', { class: 's ghost', d }))); svg.prepend(svg.querySelector('path.guide')); };
+  const start = (keep = false) => {
+    clear(); at = missed = 0; done = []; pts = live = null; if (!keep) mistakes = hints = 0;
+    ghosts();
     opts.onMessage(`Stroke 1 of ${strokes.length}`, null);
   };
   const point = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE]; };
@@ -89,9 +91,11 @@ export function practice(svg, strokes, opts) {
     if (!pts) return;
     const got = pts; pts = null; live?.remove(); live = null;
     const why = got.length < 2 ? 'Too short.' : checkStroke(got, strokes[at]);
-    if (why) { mistakes++; if (++missed >= 2) hint(); return opts.onMessage(why, false); }
+    if (why) { mistakes++; if (++missed >= 2 && opts.autoHint !== false) hint(); return opts.onMessage(why, false); }
     svg.querySelectorAll('.hint').forEach(e => e.remove());
-    svg.append(el('path', { class: 's good', d: strokes[at] })); at++; missed = 0;
+    // Snap correct: the stroke is redrawn in its proper shape. Off: your own stroke stays.
+    const p = opts.snap === false ? el('path', { class: 's good mine', d: 'M' + got.map(q => q.map(n => n.toFixed(1)).join(' ')).join('L') }) : el('path', { class: 's good', d: strokes[at] });
+    svg.append(p); done.push(p); at++; missed = 0;
     if (at === strokes.length) { opts.onMessage(mistakes || hints ? `Done, with ${mistakes} retr${mistakes === 1 ? 'y' : 'ies'}.` : 'Perfect!', true); opts.onDone?.({ mistakes, hints }); }
     else opts.onMessage(`Good. Stroke ${at + 1} of ${strokes.length}`, true);
   };
@@ -106,6 +110,11 @@ export function practice(svg, strokes, opts) {
     live.setAttribute('d', 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L'));
   };
   svg.onpointerup = svg.onpointercancel = finishStroke;
+  const undo = () => {
+    if (!done.length || at >= strokes.length) return false;
+    done.pop().remove(); at--; missed = 0; svg.querySelectorAll('.hint').forEach(e => e.remove());
+    opts.onMessage(`Stroke ${at + 1} of ${strokes.length}`, null); return true;
+  };
   start();
-  return { restart: start, hint };
+  return { restart: start, hint, undo, setGuide: on => { opts.guide = on; ghosts(); }, setSnap: on => { opts.snap = on; } };
 }

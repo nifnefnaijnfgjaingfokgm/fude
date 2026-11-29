@@ -1,6 +1,6 @@
 // Matching mode: bouncing cards you drag onto their partner, or a still two-column board.
-import * as S from './store.js?v=20261129143333';
-import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount } from './games.js?v=20261129143333';
+import * as S from './store.js?v=20261129145311';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount } from './games.js?v=20261129145311';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));

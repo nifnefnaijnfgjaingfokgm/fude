@@ -473,3 +473,17 @@ nav .acct-link.warn::after { content: ' !'; color: var(--shu); font-weight: 800;
 .acct details summary { cursor: pointer; font-weight: 600; }
 .acct details form { margin-top: .6rem; }
 .acct .no { color: var(--shu); }
+
+/* Challenge: writing stage tools, word search reading buttons */
+.ch-draw { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; align-items: flex-start; }
+.ch-ask { font-size: 1.05rem; } .ch-read { font-size: 1.3rem; font-weight: 700; color: var(--ai); }
+.ch-score { display: flex; justify-content: center; gap: 1.6rem; margin: .4rem 0 .8rem; padding: .4rem; border-radius: 10px; background: var(--ai-soft); }
+.ch-score > span { display: flex; flex-direction: column; align-items: center; font-size: .85rem; } .ch-score b { font-size: 1.15rem; }
+.ch-score .ok { color: var(--ok); } .ch-score .no { color: var(--shu); }
+.ch-help { display: grid; gap: .45rem; min-width: 14rem; max-width: 24rem; font-size: .92rem; }
+.ch-help > div { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.ch-helpout { display: block !important; min-height: 1.4em; color: var(--ai); }
+.stroke-box path.glimpse { stroke: var(--ai); opacity: .55; }
+.stroke-box path.s.ghost { stroke: var(--line); }
+.stroke-box path.mine { stroke-linecap: round; stroke-linejoin: round; }
+.wslist .rv-btn { margin-left: .3rem; font-size: .75rem; }

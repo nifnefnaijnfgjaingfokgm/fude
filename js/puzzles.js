@@ -1,7 +1,7 @@
 // Word search and memory: two more games built on the same kanji and words.
-import * as S from './store.js?v=20261129143333';
-import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129143333';
-import { makePairs } from './match.js?v=20261129143333';
+import * as S from './store.js?v=20261129145311';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129145311';
+import { makePairs } from './match.js?v=20261129145311';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const pickOne = a => a[Math.random() * a.length | 0];
