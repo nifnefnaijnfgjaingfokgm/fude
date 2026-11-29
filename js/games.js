@@ -1,5 +1,5 @@
 // Crossword mode, plus helpers shared with matching (match.js).
-import * as S from './store.js?v=20261129000842';
+import * as S from './store.js?v=20261129120831';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
@@ -143,7 +143,7 @@ export async function crossword({ app, link }) {
         <div><form class="card" id="entry"><p id="now" class="now"></p>
           <div class="row"><input id="type" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Reading, in romaji or kana" placeholder="Type romaji or kana" style="flex:1 1 9rem">
           <button class="btn" type="submit">Enter</button></div>
-          <p class="small muted" style="margin:.4rem 0 0">Long vowels are typed out (ou, ei). For ん before a vowel, type n' (kin'en).</p><p class="msg" id="msg" aria-live="polite"></p>
+          <p class="small muted" style="margin:.4rem 0 0">Type it like on a Japanese keyboard: nn for ん (sannpo = さんぽ), double letters for っ (kitte), - for ー. Long vowels are typed out (ou, ei).</p><p class="msg" id="msg" aria-live="polite"></p>
           <div class="row"><button class="btn" type="button" id="letter">Reveal a kana</button><button class="btn" type="button" id="word">Reveal word</button><button class="btn" type="button" id="new">New puzzle</button></div></form>
         <div class="card clues-box"><p class="small muted" id="xprog">${entries.length} words · 0 solved. Words that start on the same square share a number.</p>
           <h2>Across <span class="muted small">(${entries.filter(e => !e.down).length})</span></h2><ul class="clues">${clues(false) || '<li class="muted">None</li>'}</ul><h2 style="margin-top:1rem">Down <span class="muted small">(${entries.filter(e => e.down).length})</span></h2><ul class="clues">${clues(true) || '<li class="muted">None</li>'}</ul></div></div></div>`;
@@ -171,7 +171,7 @@ export async function crossword({ app, link }) {
         select(solved.has(cur) ? next : cur); msg(`${fresh.w} ${fresh.a}: ${fresh.g}`, true); return true;
       };
       const typed = () => [...toHira(input.value)].filter(ch => /[ぁ-ゖー]/.test(ch));
-      const toHira = s => wanakana.toHiragana(s.toLowerCase().replace(/\s/g, '').replace(/-/g, 'ー').replace(/tch/g, 'cch').replace(/m(?=[bpm])/g, 'n')).replace(/[ァ-ヶ]/g, ch => toH(ch));
+      const toHira = S.typedKana;
       const live = () => {
         if (!cur) return; const t = typed();
         // Romaji "zu"/"ji" give ず/じ, so they also count for づ/ぢ.

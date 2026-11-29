@@ -1,11 +1,11 @@
-import * as S from './store.js?v=20261129000842';
-import * as D from './draw.js?v=20261129000842';
-import * as G from './games.js?v=20261129000842';
-import * as M from './match.js?v=20261129000842';
-import * as P from './puzzles.js?v=20261129000842';
-import * as H from './handwrite.js?v=20261129000842';
-import * as C from './challenge.js?v=20261129000842';
-import * as Pf from './prefs.js?v=20261129000842';
+import * as S from './store.js?v=20261129120831';
+import * as D from './draw.js?v=20261129120831';
+import * as G from './games.js?v=20261129120831';
+import * as M from './match.js?v=20261129120831';
+import * as P from './puzzles.js?v=20261129120831';
+import * as H from './handwrite.js?v=20261129120831';
+import * as C from './challenge.js?v=20261129120831';
+import * as Pf from './prefs.js?v=20261129120831';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -162,7 +162,7 @@ function browse() {
 export async function search(q) {
   q = q.trim(); const det = await S.load('details'), low = q.toLowerCase();
   const romaji = /^[a-z\-' ]+$/i.test(q), toH = s => wanakana.toHiragana(s.replace(/[.\-]/g, ''), { passRomaji: false });
-  const kana = romaji ? wanakana.toHiragana(low.replace(/ /g, '')) : toH(q), isKana = wanakana.isHiragana(kana);
+  const kana = romaji ? S.typedKana(low) : toH(q), isKana = wanakana.isHiragana(kana);
   const word = new RegExp(`\\b${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), kanjiHits = [], words = new Map();
   for (const k of data.kanji) {
     let s = 0;

@@ -157,6 +157,13 @@ export function removeKanji(c) {
 export function learn(c) { if (!data.by.has(c)) return; state.learned[c] = Date.now(); save(); }
 /** Hide learned kanji from a list of kanji. */
 export const notLearned = ks => ks.filter(k => !isLearned(k.c));
+/** Typed romaji to hiragana, the way a Japanese keyboard does it: nn or n' for ん (kinnnenn = きんねん),
+ *  doubled consonants for っ, x or l for small kana (xtu = っ), - for ー. A lone n at the end becomes ん,
+ *  like pressing Enter. Kana typed with a Japanese keyboard pass straight through. */
+export function typedKana(s) {
+  const t = s.toLowerCase().replace(/\s/g, '').replace(/-/g, 'ー').replace(/tch/g, 'cch').replace(/m(?=[bp])/g, 'n');
+  return wanakana.toHiragana(t, { IMEMode: true }).replace(/n$/, 'ん').replace(/[ァ-ヶ]/g, ch => wanakana.toHiragana(ch));
+}
 /** On'yomi are written in katakana; the "hiragana readings" setting shows them in hiragana instead. */
 export const kana = r => state.settings.hiraganaOn ? String(r).replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)) : r;
 export function setStudySets(ids) {
