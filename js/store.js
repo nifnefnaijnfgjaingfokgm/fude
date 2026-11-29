@@ -1,5 +1,5 @@
 // Data loading, saved progress (localStorage) and flashcard scheduling (see srs.js).
-import * as R from './srs.js?v=20261129150951';
+import * as R from './srs.js?v=20261129151552';
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -183,6 +183,9 @@ export function removeKanji(c) {
 }
 /** Learned kanji don't show up in any exercise or review until they're re-added. */
 export function learn(c) { if (!data.by.has(c)) return; state.learned[c] = Date.now(); save(); }
+/** A whole set at once: mark every kanji as learned, or put them all back. */
+export function learnMany(cs) { const t = Date.now(); for (const c of cs) if (data.by.has(c)) state.learned[c] ??= t; save(); }
+export function unlearnMany(cs) { for (const c of cs) delete state.learned[c]; save(); }
 /** Hide learned kanji from a list of kanji. */
 export const notLearned = ks => ks.filter(k => !isLearned(k.c));
 /** Typed romaji to hiragana, the way a Japanese keyboard does it: nn or n' for ん (kinnnenn = きんねん),

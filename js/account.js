@@ -1,7 +1,7 @@
 // Accounts (optional). Firebase Authentication handles sign-in, email verification and password resets;
 // Firestore keeps a copy of each verified user's progress so it syncs between devices.
 // Firebase is only loaded for people who open the account page or are already signed in.
-import * as S from './store.js?v=20261129150951';
+import * as S from './store.js?v=20261129151552';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 // A Firebase web config is public by design: access is controlled by the security rules (users/{uid}, own data only, verified email).

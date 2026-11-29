@@ -1,13 +1,13 @@
-import * as S from './store.js?v=20261129150951';
-import * as D from './draw.js?v=20261129150951';
-import * as G from './games.js?v=20261129150951';
-import * as M from './match.js?v=20261129150951';
-import * as P from './puzzles.js?v=20261129150951';
-import * as H from './handwrite.js?v=20261129150951';
-import * as C from './challenge.js?v=20261129150951';
-import * as R from './srs.js?v=20261129150951';
-import * as Acc from './account.js?v=20261129150951';
-import * as Pf from './prefs.js?v=20261129150951';
+import * as S from './store.js?v=20261129151552';
+import * as D from './draw.js?v=20261129151552';
+import * as G from './games.js?v=20261129151552';
+import * as M from './match.js?v=20261129151552';
+import * as P from './puzzles.js?v=20261129151552';
+import * as H from './handwrite.js?v=20261129151552';
+import * as C from './challenge.js?v=20261129151552';
+import * as R from './srs.js?v=20261129151552';
+import * as Acc from './account.js?v=20261129151552';
+import * as Pf from './prefs.js?v=20261129151552';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -727,7 +727,8 @@ function sets(arg) {
   const R0 = 13, R1 = 98, ringW = (R1 - R0) / levels.length, GAP = 1.4;
   const pt = (r, a) => `${(r * Math.cos(a)).toFixed(2)},${(r * Math.sin(a)).toFixed(2)}`;
   const sector = (r0, r1, a0, a1) => `M${pt(r1, a0)}A${r1},${r1} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(r1, a1)}L${pt(r0, a1)}A${r0},${r0} 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${pt(r0, a0)}Z`;
-  const share = set => { const p = S.progressOf(set.kanji); return (p.known + p.learning * 0.4) / p.total; };
+  // Learned kanji count as known on the wheel.
+  const share = set => { const p = S.progressOf(set.kanji), l = set.kanji.filter(k => S.isLearned(k.c) && S.status(k.c) !== 'known').length; return Math.min(1, (p.known + l + p.learning * 0.4) / p.total); };
   // Alternate shades so neighbouring sets stay distinct before any progress shows.
   const fill = set => has(set) ? 'var(--shu)' : `color-mix(in srgb, var(--ok) ${Math.round(10 + (set.n % 2) * 9 + share(set) * 76)}%, var(--ok-soft))`;
   const paths = levels.map((lv, ring) => {
@@ -776,16 +777,28 @@ function sets(arg) {
           ? `<button class="tile sm pick ${learned ? 'learned' : inn ? 'in' : ''}" lang="ja" data-k="${esc(k.c)}" aria-pressed="${inn}" title="${tip}${learned ? ' (learned)' : inn ? ' (in your study list)' : ''}">${esc(k.c)}</button>`
           : `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)} ${learned ? 'learned' : has(set) && !inn ? 'out' : ''}" lang="ja" href="${link(k.c)}" title="${tip}${learned ? ' (learned)' : has(set) && !inn ? ' (taken out of your study list)' : ''}">${esc(k.c)}</a>`; }).join('')}</div>
       <div class="bar" role="img" aria-label="${p.known} known, ${p.learning} learning, of ${p.total}"><i class="a" style="width:${p.known / p.total * 100}%"></i><i class="b" style="width:${p.learning / p.total * 100}%"></i></div>
-      <p class="small muted">${p.known} known · ${p.learning} learning · ${p.fresh} not started · ${Math.round((p.known + p.learning) / p.total * 100)}% started</p>
+      <p class="small muted">${p.known} known · ${p.learning} learning · ${p.fresh} not started · ${Math.round((p.known + p.learning) / p.total * 100)}% started${(n => n ? ` · ${n} marked as learned` : '')(set.kanji.filter(k => S.isLearned(k.c)).length)}</p>
       <p class="row">${has(set)
         ? `<span class="inset">✓ In your study sets</span><button class="btn" id="flip">Remove</button>${mine.length > 1 ? '<button class="btn" id="only">Study only this set</button>' : ''}`
         : '<span class="muted">Not in your study sets</span><button class="btn main" id="flip">Add</button><button class="btn" id="only">Study only this set</button>'}</p>
+      <div class="row setlearn">${(() => { const n = set.kanji.filter(k => S.isLearned(k.c)).length, all = n === set.kanji.length;
+        return all ? `<span class="inset">✓ Set marked as learned</span><button class="btn" id="unlearnset">Unmark set</button>`
+          : `<button class="btn" id="learnset">Mark set as learned</button>${n ? `<span class="small muted">${n} of ${set.kanji.length} already learned</span><button class="btn small" id="unlearnset">Unmark those</button>` : ''}`; })()}</div>
+      <p class="msg small" id="setmsg" aria-live="polite"></p>
       <div class="row setacts"><a class="btn" href="#/quiz?set=${set.id}">Quiz</a><a class="btn" href="#/match?set=${set.id}">Match</a><a class="btn" href="#/memory?set=${set.id}">Memory</a>
         <a class="btn" href="#/wordsearch?set=${set.id}">Word search</a><a class="btn" href="#/draw/${encodeURIComponent(toLearn.c)}">Draw</a></div>
       <div class="row setnav">${prev ? `<button class="btn" data-go="${prev.id}">‹ ${esc(S.setLabel(prev))}</button>` : ''}<span style="flex:1"></span>${next ? `<button class="btn" data-go="${next.id}">${esc(S.setLabel(next))} ›</button>` : ''}</div>`;
     const ids = mine.map(x => x.id);
     detail.querySelector('#flip')?.addEventListener('click', () => toggle(set));
     detail.querySelector('#pick').onclick = () => { pickMode = !pickMode; show(set); };
+    // Mark a whole set as learned (asks once first), or put it back.
+    const ks = set.kanji.map(k => k.c), lb = detail.querySelector('#learnset');
+    lb?.addEventListener('click', () => {
+      if (!lb.dataset.sure) { lb.dataset.sure = 1; lb.textContent = `Yes, mark all ${ks.length} as learned`; lb.classList.add('main');
+        return S.tell(detail.querySelector('#setmsg'), `Learned kanji are left out of flashcards, quizzes and games until you put them back. Press again to confirm.`); }
+      S.learnMany(ks); redraw(set); S.tell(app.querySelector('#setmsg'), `${S.setLabel(set)} marked as learned.`, true);
+    });
+    detail.querySelector('#unlearnset')?.addEventListener('click', () => { S.unlearnMany(ks); redraw(set); S.tell(app.querySelector('#setmsg'), `${S.setLabel(set)}'s kanji are back in play.`, true); });
     detail.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const c = b.dataset.k; S.inStudy(c) ? S.removeKanji(c) : S.addKanji(c); redraw(set); });
     detail.querySelector('#only')?.addEventListener('click', () => change([set.id], set));
     detail.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(S.getSet(b.dataset.go)));
