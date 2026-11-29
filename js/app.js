@@ -25,7 +25,7 @@ const chip = c => {
 };
 
 /* ---------- Today ---------- */
-function home() {
+function home(jump) {
   const due = S.dueCards().length, fresh = S.newCards().length, t = S.state.days[S.dayKey()] || { r: 0 };
   const known = data.kanji.filter(k => S.status(k.c) === 'known').length;
   const learning = data.kanji.filter(k => S.status(k.c) === 'learning').length, total = data.kanji.length;
@@ -44,7 +44,8 @@ function home() {
     <div class="stat"><b id="st-streak">${S.streak()}</b>day streak</div><div class="stat"><b id="st-done">${t.r}</b>reviews today</div>
     <div class="stat"><b>${q.total ? Math.round(q.right / q.total * 100) + '%' : '—'}</b>quiz accuracy</div>
   </div>
-  <div class="card row"><a class="btn main" href="#/study">${due + fresh ? 'Start studying' : 'Nothing due right now'}</a>
+  <section id="fc" aria-label="Flashcards"></section>
+  <div class="card row"><span class="muted small">More practice:</span>
     <a class="btn" href="#/challenge">Take a challenge</a><a class="btn" href="#/quiz">Take a quiz</a><a class="btn" href="#/games">Games</a><a class="btn" href="#/draw">Practice writing</a></div>
   <div class="card"><h2>Study set${S.studySets().length > 1 ? 's' : ''}: ${esc(S.setsLabel())} <a class="small" href="#/sets" style="font-weight:400;margin-left:.5rem">Change</a></h2>
     ${(() => { const ks = S.studyKanji(), p = S.progressOf(ks), shown = ks.filter(k => S.status(k.c) !== 'known').slice(0, 46); return `<div class="tiles setkanji">${shown.map(k => `<a class="tile sm ${S.status(k.c) === 'new' ? '' : S.status(k.c)}" lang="ja" href="${link(k.c)}">${esc(k.c)}</a>`).join('')}</div>
@@ -54,6 +55,12 @@ function home() {
     <p class="small muted">${known} known (memory expected to last 3+ weeks) · ${learning} learning · ${total - known - learning} not started</p></div>
   <div class="grid2"><div class="card"><h2>Last 26 weeks</h2><div class="heat">${cells.join('')}</div></div>
   <div class="card"><h2>Coming up</h2>${week.map(([n, c]) => `<div class="row" style="justify-content:space-between"><span>${n}</span><span class="muted">${c} review${c === 1 ? '' : 's'}</span></div>`).join('')}</div></div>`;
+  // Flashcards run inside the page; the numbers at the top follow along.
+  const stats = () => {
+    const set = (id, v) => { const e = app.querySelector(id); if (e) e.textContent = v; };
+    set('#st-due', S.dueCards().length); set('#st-new', S.newCards().length); set('#st-streak', S.streak()); set('#st-done', (S.state.days[S.dayKey()] || { r: 0 }).r);
+  };
+  study(app.querySelector('#fc'), stats).then(() => { if (jump) app.querySelector('#fc')?.scrollIntoView({ block: 'start' }); });
 }
 
 /* ---------- Kanji page ---------- */
@@ -207,42 +214,42 @@ async function drawPage(c) {
 }
 
 /* ---------- Flashcards ---------- */
-async function study() {
+async function study(root, onChange = () => {}) {
   const me = token, [det, strokes] = await Promise.all([S.load('details'), S.load('strokes')]); if (me !== token) return;
   let done = 0;
   const nextId = () => S.dueCards()[0] || S.newCards()[0] || S.nextLearningDue();
   const show = () => {
     if (me !== token) return;
     const id = nextId(); keys = null;
-    if (!id) { app.innerHTML = `<div class="stage card"><h1>All done for now</h1><p>${done} review${done === 1 ? '' : 's'} this session.</p>${S.unstarted().length
+    if (!id) { onChange(); root.innerHTML = `<div class="stage card"><h2>${done ? 'All done for now' : 'Nothing due right now'}</h2>${done ? `<p>${done} card${done === 1 ? '' : 's'} this session.</p>` : '<p class="muted">Reviews come back when they\'re due.</p>'}${S.unstarted().length
         ? '<p class="muted">Want more new kanji? Raise the daily limit in settings, or add one from its page.</p>'
         : `<p class="muted">You've started every kanji in your study sets (${esc(S.setsLabel())}). Add more sets to get new kanji.</p>`}
-      <a class="btn main" href="#/">Back to today</a> ${S.unstarted().length ? '<a class="btn" href="#/settings?s=study">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
+      ${S.unstarted().length ? '<a class="btn" href="#/settings?s=study">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
     const c = id.slice(2), k = data.by.get(c), write = id[0] === 'w', isNew = !S.state.cards[id] || !S.state.cards[id].reps && !S.state.cards[id].stability;
     const left = S.dueCards().length + S.newCards().length;
-    app.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="row" style="gap:.5rem"><button class="btn small" id="learned" title="Hide this kanji from every exercise and review until you re-add it">Mark as learned</button><span class="muted small">${left} left</span></span></p>
+    root.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="row" style="gap:.5rem"><button class="btn small" id="learned" title="Hide this kanji from every exercise and review until you re-add it">Mark as learned</button><span class="muted small">${left} left</span></span></p>
       ${write ? `<p class="big en">${esc(k.m.slice(0, 3).join(', '))}</p><p lang="ja" class="muted">${esc([...k.on.map(S.kana), ...k.kun].slice(0, 4).join('、'))}</p><div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>`
         : `<p class="big" lang="ja">${esc(c)}</p><p class="muted">What does it mean, and how is it read?</p>`}
       <div id="back"><button class="btn main" id="flip">Show answer <kbd>Space</kbd></button></div></div>`;
     let svg;
-    if (write) { const msg = app.querySelector('#msg'); svg = D.makeBox('Drawing area'); app.querySelector('#box').append(svg);
+    if (write) { const msg = root.querySelector('#msg'); svg = D.makeBox('Drawing area'); root.querySelector('#box').append(svg);
       D.practice(svg, strokes[c], { guide: false, onMessage: (t, ok) => S.tell(msg, t, ok), onDone: () => flip() }); }
-    const grade = g => { S.review(id, g); done++; show(); };
+    const grade = g => { S.review(id, g); done++; onChange(); show(); };
     let flipped = false;
     function flip() {
       if (flipped) return; flipped = true;
       const p = S.preview(id);
-      app.querySelector('#back').innerHTML = `<p class="meanings">${esc(k.m.join(', '))}</p>
+      root.querySelector('#back').innerHTML = `<p class="meanings">${esc(k.m.join(', '))}</p>
         <div style="text-align:left">${readings(k)}${wordList(det[c].w.slice(0, 3))}</div>
         <div class="grades">${['Again', 'Hard', 'Good', 'Easy'].map((n, i) => `<button class="btn" data-g="${i + 1}">${n} <kbd>${i + 1}</kbd><small>${S.span(p[i + 1])}</small></button>`).join('')}</div>
         <p class="small"><a href="${link(c)}">Full page</a></p>`;
-      if (svg) { svg.onpointerdown = null; app.querySelector('#msg').textContent = ''; D.drawStatic(svg, strokes[c], true); svg.style.width = '11rem'; }
-      app.querySelector('.grades').scrollIntoView({ block: 'nearest' });
-      app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => grade(+b.dataset.g));
+      if (svg) { svg.onpointerdown = null; root.querySelector('#msg').textContent = ''; D.drawStatic(svg, strokes[c], true); svg.style.width = '11rem'; }
+      root.querySelector('.grades').scrollIntoView({ block: 'nearest' });
+      root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => grade(+b.dataset.g));
       keys = e => { if ('1234'.includes(e.key)) grade(+e.key); else if (e.key === ' ') grade(3); else return false; return true; };
     }
-    app.querySelector('#flip').onclick = flip;
-    app.querySelector('#learned').onclick = () => { S.learn(c); show(); };
+    root.querySelector('#flip').onclick = flip;
+    root.querySelector('#learned').onclick = () => { S.learn(c); onChange(); show(); };
     keys = e => e.key === ' ' || e.key === 'Enter' ? (flip(), true) : false;
   };
   show();
@@ -581,8 +588,8 @@ function gamesHub() {
 function route() {
   token++; keys = null; speechSynthesis?.cancel?.();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': home, k: () => kanjiPage(arg), browse, study, quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
-  const navPage = GAMES.some(x => x[0] === page) ? 'games' : page;
+  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const navPage = GAMES.some(x => x[0] === page) ? 'games' : page === 'study' ? '' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
   scrollTo(0, 0);

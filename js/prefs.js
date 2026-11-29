@@ -14,8 +14,8 @@ export const FONTS = {
   gothic: ['Gothic (plain)', '"Yu Gothic UI", "Yu Gothic", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif'],
   ud: ['UD Gothic (easy to read)', '"BIZ UDPGothic", "BIZ UDGothic", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif'],
 };
-export const PAGES = { home: 'Today', study: 'Flashcards', quiz: 'Quiz', games: 'Games', draw: 'Draw', browse: 'Browse', sets: 'Study sets', progress: 'Progress', challenge: 'Challenge' };
-const NAV = ['home', 'study', 'quiz', 'games', 'draw', 'browse', 'sets', 'progress'];
+export const PAGES = { home: 'Today (flashcards)', quiz: 'Quiz', games: 'Games', draw: 'Draw', browse: 'Browse', sets: 'Study sets', progress: 'Progress', challenge: 'Challenge' };
+const NAV = ['home', 'quiz', 'games', 'draw', 'browse', 'sets', 'progress'];
 
 export const LOOK_DEFAULTS = { theme: 'system', accent: 'indigo', text: 100, kanjiFont: 'mincho', jpFont: 'gothic', width: 'normal', density: 'comfy', corners: 'round', motion: 'system', keys: 'on' };
 export const GENERAL_DEFAULTS = { start: 'home', nav: NAV, speech: 'on', rate: 0.9, voice: '', strokeNums: 'on' };
