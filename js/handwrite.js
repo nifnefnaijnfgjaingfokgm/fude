@@ -1,7 +1,7 @@
 // Search by drawing: a small pad under the header, and a recognizer that compares the drawing with
 // every kanji's KanjiVG strokes. Order, direction and stroke count don't have to be exact.
-import * as S from './store.js?v=20261129120831';
-import { makeBox } from './draw.js?v=20261129120831';
+import * as S from './store.js?v=20261129124059';
+import { makeBox } from './draw.js?v=20261129124059';
 const NS = 'http://www.w3.org/2000/svg', P = 10, BOX = 109;
 const { esc } = S;
 

@@ -1,11 +1,12 @@
-import * as S from './store.js?v=20261129120831';
-import * as D from './draw.js?v=20261129120831';
-import * as G from './games.js?v=20261129120831';
-import * as M from './match.js?v=20261129120831';
-import * as P from './puzzles.js?v=20261129120831';
-import * as H from './handwrite.js?v=20261129120831';
-import * as C from './challenge.js?v=20261129120831';
-import * as Pf from './prefs.js?v=20261129120831';
+import * as S from './store.js?v=20261129124059';
+import * as D from './draw.js?v=20261129124059';
+import * as G from './games.js?v=20261129124059';
+import * as M from './match.js?v=20261129124059';
+import * as P from './puzzles.js?v=20261129124059';
+import * as H from './handwrite.js?v=20261129124059';
+import * as C from './challenge.js?v=20261129124059';
+import * as R from './srs.js?v=20261129124059';
+import * as Pf from './prefs.js?v=20261129124059';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -44,6 +45,7 @@ function home(jump) {
     <div class="stat"><b id="st-streak">${S.streak()}</b>day streak</div><div class="stat"><b id="st-done">${t.r}</b>reviews today</div>
     <div class="stat"><b>${q.total ? Math.round(q.right / q.total * 100) + '%' : '—'}</b>quiz accuracy</div>
   </div>
+  <div class="row fc-tools"><button class="btn small" id="cstudy">Custom study</button><a class="btn small" href="#/settings?s=cards">Options</a><span class="small muted fc-legend"><span class="cnt-n">New</span> + <span class="cnt-l">Learning</span> + <span class="cnt-r">To review</span></span></div>
   <section id="fc" aria-label="Flashcards"></section>
   <div class="card row"><span class="muted small">More practice:</span>
     <a class="btn" href="#/challenge">Take a challenge</a><a class="btn" href="#/quiz">Take a quiz</a><a class="btn" href="#/games">Games</a><a class="btn" href="#/draw">Practice writing</a></div>
@@ -60,6 +62,7 @@ function home(jump) {
     const set = (id, v) => { const e = app.querySelector(id); if (e) e.textContent = v; };
     set('#st-due', S.dueCards().length); set('#st-new', S.newCards().length); set('#st-streak', S.streak()); set('#st-done', (S.state.days[S.dayKey()] || { r: 0 }).r);
   };
+  app.querySelector('#cstudy').onclick = () => { customStudy(app.querySelector('#fc'), stats); app.querySelector('#fc').scrollIntoView({ block: 'nearest' }); };
   study(app.querySelector('#fc'), stats).then(() => { if (jump) app.querySelector('#fc')?.scrollIntoView({ block: 'start' }); });
 }
 
@@ -73,9 +76,10 @@ const pct = (r, n) => n ? `${Math.round(r / n * 100)}%` : '—';
 const rateBar = (r, n) => `<span class="rate" role="img" aria-label="${pct(r, n)} correct"><i style="width:${n ? r / n * 100 : 0}%"></i></span>`;
 function historyCard(c) {
   const h = S.historyOf(c), rc = S.state.cards['r:' + c], wc = S.state.cards['w:' + c];
-  const cardLine = (card, what) => card ? `<li>${what}: next review ${S.dueOf(card) <= Date.now() ? '<b>due now</b>' : 'in ' + S.span(S.dueOf(card) - Date.now())},
-    memory expected to last about ${S.span((card.stability || 0) * 864e5)}${card.lapses ? `, forgotten ${card.lapses} time${card.lapses === 1 ? '' : 's'}` : ''}</li>` : '';
-  const cards = rc || wc ? `<ul class="small plain">${cardLine(rc, 'Reading card')}${cardLine(wc, 'Writing card')}</ul>` : '<p class="small muted">Not in your flashcards yet.</p>';
+  const cardLine = (card, what) => !card ? '' : card.susp ? `<li>${what}: <b>suspended</b></li>` : !card.type ? (card.flag ? `<li>${what}: not started, ${S.FLAGS[card.flag][0].toLowerCase()} flag</li>` : '')
+    : `<li>${what}: next review ${S.dueOf(card) <= Date.now() ? '<b>due now</b>' : 'in ' + S.span(S.dueOf(card) - Date.now())}${card.type === 2 ? `, interval ${daysText(card.ivl)}, ease ${Math.round((card.ease || 2.5) * 100)}%` : ', in learning steps'}${card.lapses ? `, forgotten ${card.lapses} time${card.lapses === 1 ? '' : 's'}` : ''}${card.flag ? `, ${S.FLAGS[card.flag][0].toLowerCase()} flag` : ''}${card.leech ? ', leech' : ''}</li>`;
+  const susp = rc?.susp || wc?.susp;
+  const cards = (rc?.type || wc?.type || susp || rc?.flag) ? `<ul class="small plain">${cardLine(rc, 'Reading card')}${cardLine(wc, 'Writing card')}</ul>${susp ? '<p><button class="btn small" id="unsusp">Unsuspend</button></p>' : ''}` : '<p class="small muted">Not in your flashcards yet.</p>';
   if (!h || !h.seen) return `<div class="card"><h2>Your history</h2><p class="muted">You haven't practised this kanji in any exercise yet.${h?.v ? ` You've opened this page ${h.v} time${h.v === 1 ? '' : 's'}.` : ''}</p>${cards}</div>`;
   const rows = Object.entries(S.MODES).filter(([m]) => h.x[m]).map(([m, name]) => { const [n, r] = h.x[m];
     return `<tr><td>${name}</td><td>${n}</td><td>${r}</td><td>${n - r}</td><td>${rateBar(r, n)} ${pct(r, n)}</td></tr>`; }).join('');
@@ -112,6 +116,7 @@ async function kanjiPage(c) {
         : `<button class="btn" id="instudy">${S.inStudy(c) ? 'Remove from my study list' : 'Add to my study list'}</button><button class="btn" id="learn" title="Hide it from every exercise and review until you re-add it">Mark as learned</button>`}</p>
       <p class="msg" id="kmsg" aria-live="polite"></p></div></div>
   ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
+  ${S.noteOf(c) ? `<div class="card"><h2>Your note</h2><p>${esc(S.noteOf(c)).replace(/\n/g, '<br>')}</p><p class="small muted">Edit it with Edit (E) on its flashcard.</p></div>` : ''}
   ${historyCard(c)}
   ${d.fam ? `<div class="card"><h2>Sound family: <span lang="ja">${esc(d.fam[0])} → ${esc(d.fam[1])}</span></h2>
      <p class="small muted">These share a part with this kanji and can also be read <span lang="ja">${esc(d.fam[1])}</span>.</p><div class="chips">${d.fam[2].map(chip).join('')}</div></div>` : ''}
@@ -126,6 +131,7 @@ async function kanjiPage(c) {
   const svg = D.makeBox(`Stroke order for ${c}`); app.querySelector('#box').append(svg); D.drawStatic(svg, strokes[c], Pf.general().strokeNums !== 'off');
   app.querySelector('#anim').onclick = () => D.animate(svg, strokes[c]);
   app.querySelector('#add')?.addEventListener('click', () => { S.addToStudy(c); kanjiPage(c); });
+  app.querySelector('#unsusp')?.addEventListener('click', () => { for (const x of ['r:', 'w:']) if (S.cardOf(x + c)?.susp) S.suspendCard(x + c); kanjiPage(c); });
   const after = t => { kanjiPage(c).then(() => S.tell(app.querySelector('#kmsg'), t, true)); };
   app.querySelector('#instudy')?.addEventListener('click', () => { const was = S.inStudy(c); was ? S.removeKanji(c) : S.addKanji(c); after(was ? 'Taken out of your study list.' : 'Added to your study list.'); });
   app.querySelector('#learn')?.addEventListener('click', () => { S.learn(c); after('Marked as learned. It won\'t come up again until you re-add it.'); });
@@ -214,45 +220,249 @@ async function drawPage(c) {
 }
 
 /* ---------- Flashcards ---------- */
-async function study(root, onChange = () => {}) {
+// Works like Anki's review screen: Edit on the left, More on the right, the same shortcuts.
+let prevCard = null;
+const TYPES = ['New', 'Learning', 'Review', 'Relearning'];
+const daysText = d => d < 30 ? `${d} d` : d < 365 ? `${+(d / 30).toFixed(1)} mo` : `${+(d / 365).toFixed(1)} y`;
+const when = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function cardInfo(id) {
+  const c = S.cardOf(id), k = data.by.get(id.slice(2));
+  if (!c || !c.type) return `<p class="muted">This card hasn't been studied yet.</p>`;
+  const log = c.log || [], time = log.reduce((s, x) => s + (x[4] || 0), 0), first = log[0]?.[0];
+  const rows = [['Kanji', `<span lang="ja">${esc(k.c)}</span> ${esc(k.m[0])}`], ['Card', id[0] === 'r' ? 'Read it (meaning and reading)' : 'Write it from memory'],
+    ['Added', c.addedAt ? when(c.addedAt) : '—'], ['First review', first ? when(first) : '—'], ['Latest review', c.lastAt ? when(c.lastAt) : '—'],
+    ['Due', c.susp ? 'Suspended' : S.dueOf(c) <= Date.now() ? 'Now' : when(S.dueOf(c))], ['Interval', c.type === 2 ? daysText(c.ivl) : 'In learning steps'],
+    ['Ease', `${Math.round((c.ease || 2.5) * 100)}%`], ['Reviews', c.reps || 0], ['Lapses', c.lapses || 0],
+    ['Average time', log.length ? `${(time / log.length / 1000).toFixed(1)} s` : '—'], ['Total time', `${Math.round(time / 1000)} s`],
+    ['Card type', TYPES[c.type]], ...(c.flag ? [['Flag', S.FLAGS[c.flag][0]]] : []), ...(c.leech ? [['Leech', 'Yes']] : [])];
+  return `<table class="info"><tbody>${rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
+    ${log.length ? `<h3>Review history</h3><table class="info log"><thead><tr><th>Date</th><th>Type</th><th>Rating</th><th>Interval</th><th>Time</th></tr></thead><tbody>
+    ${log.slice().reverse().map(([t, g, ivl, ty, ms]) => `<tr><td>${when(t)}</td><td>${['Learn', 'Learn', 'Review', 'Relearn'][ty] || ''}</td><td class="g${g}">${['', 'Again', 'Hard', 'Good', 'Easy'][g]}</td>
+      <td>${ivl > 0 ? daysText(ivl) : S.span(-ivl * 60e3)}</td><td>${ms ? (ms / 1000).toFixed(1) + ' s' : '—'}</td></tr>`).join('')}</tbody></table>` : ''}`;
+}
+/** practice: { ids, label } runs a custom study session that doesn't change any due dates. */
+async function study(root, onChange = () => {}, practice = null) {
   const me = token, [det, strokes] = await Promise.all([S.load('details'), S.load('strokes')]); if (me !== token) return;
-  let done = 0;
-  const nextId = () => S.dueCards()[0] || S.newCards()[0] || S.nextLearningDue();
-  const show = () => {
-    if (me !== token) return;
-    const id = nextId(); keys = null;
-    if (!id) { onChange(); root.innerHTML = `<div class="stage card"><h2>${done ? 'All done for now' : 'Nothing due right now'}</h2>${done ? `<p>${done} card${done === 1 ? '' : 's'} this session.</p>` : '<p class="muted">Reviews come back when they\'re due.</p>'}${S.unstarted().length
-        ? '<p class="muted">Want more new kanji? Raise the daily limit in settings, or add one from its page.</p>'
-        : `<p class="muted">You've started every kanji in your study sets (${esc(S.setsLabel())}). Add more sets to get new kanji.</p>`}
-      ${S.unstarted().length ? '<a class="btn" href="#/settings?s=study">Settings</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</div>`; return; }
-    const c = id.slice(2), k = data.by.get(c), write = id[0] === 'w', isNew = !S.state.cards[id] || !S.state.cards[id].reps && !S.state.cards[id].stability;
-    const left = S.dueCards().length + S.newCards().length;
-    root.innerHTML = `<div class="stage card"><p class="row" style="justify-content:space-between"><span class="tag ${isNew ? 'red' : ''}">${isNew ? 'New' : 'Review'} · ${write ? 'write it' : 'read it'}</span><span class="row" style="gap:.5rem"><button class="btn small" id="learned" title="Hide this kanji from every exercise and review until you re-add it">Mark as learned</button><span class="muted small">${left} left</span></span></p>
+  let done = 0, auto = false, timers = [], voice = null, recorder = null;
+  const list = practice ? [...practice.ids] : null;
+  const stop = () => { timers.forEach(t => { clearTimeout(t); clearInterval(t); }); timers = []; };
+  const show = (forceId, flash, reflip) => {
+    if (me !== token || !root.isConnected) return stop();
+    stop(); keys = null;
+    const id = forceId || (practice ? list[0] : S.nextCardId());
+    if (!id) {
+      onChange();
+      root.innerHTML = practice
+        ? `<div class="stage card"><h2>Practice done</h2><p>${done} card${done === 1 ? '' : 's'} practised. Due dates weren't changed.</p><button class="btn main" id="back">Back to flashcards</button></div>`
+        : `<div class="stage card"><h2>${done ? 'All done for now' : 'Nothing due right now'}</h2>${done ? `<p>${done} card${done === 1 ? '' : 's'} this session.</p>` : '<p class="muted">Reviews come back when they\'re due.</p>'}${S.unstarted().length
+          ? '<p class="muted">Want more? Use Custom study to raise today\'s limits or practise ahead, or add a kanji from its page.</p>'
+          : `<p class="muted">You've started every kanji in your study sets (${esc(S.setsLabel())}). Add more sets to get new kanji.</p>`}
+          <p class="row" style="justify-content:center"><button class="btn" data-cs>Custom study</button>${S.unstarted().length ? '<a class="btn" href="#/settings?s=cards">Options</a>' : '<a class="btn" href="#/sets">Choose study sets</a>'}</p>
+          ${S.undoLabel() ? `<p class="small"><button class="linkbtn" id="undo">↶ Undo ${esc(S.undoLabel().toLowerCase())} <kbd>Ctrl+Z</kbd></button></p>` : ''}</div>`;
+      root.querySelector('#back')?.addEventListener('click', () => study(root, onChange));
+      root.querySelector('[data-cs]')?.addEventListener('click', () => customStudy(root, onChange));
+      root.querySelector('#undo')?.addEventListener('click', doUndo);
+      keys = e => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !practice ? (doUndo(), true) : false; keys.mods = true;
+      return;
+    }
+    const c = id.slice(2), k = data.by.get(c), write = id[0] === 'w', card = S.cardOf(id), type = card?.type || 0, cfg = S.srs();
+    const q = practice ? null : S.queue(), fl = card?.flag ? S.FLAGS[card.flag] : null, note = S.noteOf(c);
+    const counts = practice ? `<span>${esc(practice.label)} · ${list.length} left</span>`
+      : `<span class="cnt-n ${!type ? 'cur' : ''}" title="New">${q.neu.length}</span> + <span class="cnt-l ${type === 1 || type === 3 ? 'cur' : ''}" title="Learning">${q.learnToday}</span> + <span class="cnt-r ${type === 2 ? 'cur' : ''}" title="To review">${q.review.length}</span>`;
+    const started = Date.now();
+    root.innerHTML = `<div class="stage card fc" data-flag="${card?.flag || 0}" style="${fl ? `--flag:${fl[1]}` : ''}">
+      <div class="fc-top"><span class="row" style="gap:.35rem"><span class="tag ${!type ? 'red' : ''}">${practice ? 'Practice' : TYPES[type]} · ${write ? 'write it' : 'read it'}</span>
+        ${fl ? `<span class="tag" style="background:color-mix(in srgb, ${fl[1]} 18%, var(--card));color:${fl[1]}">⚑ ${fl[0]}</span>` : ''}${S.isMarked(c) ? '<span class="tag" title="Marked">★ Marked</span>' : ''}${card?.leech ? '<span class="tag red">Leech</span>' : ''}${card?.susp ? '<span class="tag">Suspended</span>' : ''}</span>
+        <span class="row" style="gap:.5rem">${auto ? '<span class="tag green">Auto advance</span>' : ''}<span class="muted small fc-timer" id="timer" ${cfg.showTimer === 'on' ? '' : 'hidden'}>0:00</span></span></div>
       ${write ? `<p class="big en">${esc(k.m.slice(0, 3).join(', '))}</p><p lang="ja" class="muted">${esc([...k.on.map(S.kana), ...k.kun].slice(0, 4).join('、'))}</p><div id="box"></div><p class="msg" id="msg" aria-live="polite"></p>`
         : `<p class="big" lang="ja">${esc(c)}</p><p class="muted">What does it mean, and how is it read?</p>`}
-      <div id="back"><button class="btn main" id="flip">Show answer <kbd>Space</kbd></button></div></div>`;
-    let svg;
-    if (write) { const msg = root.querySelector('#msg'); svg = D.makeBox('Drawing area'); root.querySelector('#box').append(svg);
+      <div id="back"></div>
+      <div class="fc-bar">
+        <button class="btn small" id="edit" title="Your own note for this kanji (E)">Edit</button>
+        <div class="fc-mid"><div id="ans"><button class="btn main" id="flip">Show answer <kbd>Space</kbd></button></div>
+          <div class="fc-counts small" aria-label="Cards left: new, learning, to review">${counts}</div></div>
+        <div class="fc-more"><button class="btn small" id="more" aria-haspopup="true" aria-expanded="false">More ▾</button><div class="fc-menu" id="menu" hidden></div></div>
+      </div>
+      <div id="panel"></div><p class="msg" id="fcmsg" aria-live="polite"></p>
+      ${!practice && S.undoLabel() ? `<p class="small"><button class="linkbtn" id="undo">↶ Undo ${esc(S.undoLabel().toLowerCase())} <kbd>Ctrl+Z</kbd></button></p>` : ''}
+    </div>`;
+    const $ = s => root.querySelector(s), panel = $('#panel');
+    if (flash) S.tell($('#fcmsg'), flash, true);
+    // Timer
+    const tick = () => { const s = Math.min(+cfg.maxAnswerSecs || 60, Math.floor((Date.now() - started) / 1000)); $('#timer') && ($('#timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); };
+    if (cfg.showTimer === 'on') timers.push(setInterval(tick, 1000));
+    let svg, flipped = false, answeredAt = 0;
+    if (write) { const msg = $('#msg'); svg = D.makeBox('Drawing area'); $('#box').append(svg);
       D.practice(svg, strokes[c], { guide: false, onMessage: (t, ok) => S.tell(msg, t, ok), onDone: () => flip() }); }
-    const grade = g => { S.review(id, g); done++; onChange(); show(); };
-    let flipped = false;
+    const word = () => det[c]?.w?.[0]?.w || c;
+    // After a menu action: the same card again (keeping the answer shown) or the next card.
+    const after = (text, again) => show(again ? id : undefined, text, again && flipped);
+    const grade = g => {
+      if (!flipped) return;
+      const ms = (answeredAt || Date.now()) - started; prevCard = id; done++;
+      if (practice) { list.shift(); if (g === 1) list.push(id); S.record(c, write ? 'write' : 'flash', g > 1); }
+      else S.review(id, g, ms);
+      onChange(); show();
+    };
     function flip() {
-      if (flipped) return; flipped = true;
-      const p = S.preview(id);
-      root.querySelector('#back').innerHTML = `<p class="meanings">${esc(k.m.join(', '))}</p>
+      if (flipped) return; flipped = true; answeredAt = Date.now();
+      if (cfg.stopTimer === 'on') stop();
+      const labels = practice ? null : S.previewLabels(id);
+      $('#back').innerHTML = `<p class="meanings">${esc(k.m.join(', '))}</p>
         <div style="text-align:left">${readings(k)}${wordList(det[c].w.slice(0, 3))}</div>
-        <div class="grades">${['Again', 'Hard', 'Good', 'Easy'].map((n, i) => `<button class="btn" data-g="${i + 1}">${n} <kbd>${i + 1}</kbd><small>${S.span(p[i + 1])}</small></button>`).join('')}</div>
+        ${note ? `<div class="fc-note"><b>Your note</b><p>${esc(note).replace(/\n/g, '<br>')}</p></div>` : ''}
         <p class="small"><a href="${link(c)}">Full page</a></p>`;
-      if (svg) { svg.onpointerdown = null; root.querySelector('#msg').textContent = ''; D.drawStatic(svg, strokes[c], true); svg.style.width = '11rem'; }
-      root.querySelector('.grades').scrollIntoView({ block: 'nearest' });
+      $('#ans').innerHTML = `<div class="grades">${['Again', 'Hard', 'Good', 'Easy'].map((n, i) => `<button class="btn g${i + 1}" data-g="${i + 1}"><small>${labels ? labels[i + 1] : practice ? (i ? 'done' : 'again') : ''}</small>${n} <kbd>${i + 1}</kbd></button>`).join('')}</div>`;
+      if (svg) { svg.onpointerdown = null; $('#msg').textContent = ''; D.drawStatic(svg, strokes[c], true); svg.style.width = '11rem'; }
+      $('.grades').scrollIntoView({ block: 'nearest' });
       root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => grade(+b.dataset.g));
-      keys = e => { if ('1234'.includes(e.key)) grade(+e.key); else if (e.key === ' ') grade(3); else return false; return true; };
+      if (cfg.autoAudio === 'on') S.speak(word());
+      if (auto && +cfg.autoA > 0) timers.push(setTimeout(() => {
+        if (cfg.autoAAction === 'bury' && !practice) { S.buryCard(id); after('Buried until tomorrow (auto advance).'); } else grade({ again: 1, hard: 2, good: 3 }[cfg.autoAAction] || 3);
+      }, +cfg.autoA * 1000));
     }
-    root.querySelector('#flip').onclick = flip;
-    root.querySelector('#learned').onclick = () => { S.learn(c); onChange(); show(); };
-    keys = e => e.key === ' ' || e.key === 'Enter' ? (flip(), true) : false;
+    if (auto && +cfg.autoQ > 0) timers.push(setTimeout(flip, +cfg.autoQ * 1000));
+    // Panels: edit note, card info, set due date, confirm
+    const open = html => { panel.innerHTML = `<div class="fc-panel">${html}</div>`; return panel.firstChild; };
+    const edit = () => { const p = open(`<label for="nt"><b>Your note</b> <span class="muted small">shown on the answer side and on the kanji's page</span></label><textarea id="nt" rows="3" maxlength="2000">${esc(S.noteOf(c))}</textarea>
+      <p class="row"><button class="btn main small" id="nsave">Save</button><button class="btn small" id="ncancel">Cancel</button></p>`);
+      const t = p.querySelector('textarea'); t.focus();
+      p.querySelector('#nsave').onclick = () => { S.setNote(c, t.value); after('Note saved.', true); };
+      p.querySelector('#ncancel').onclick = () => panel.innerHTML = '';
+      t.onkeydown = e => { if (e.key === 'Escape') panel.innerHTML = ''; if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) p.querySelector('#nsave').click(); }; };
+    const info = which => { if (!which) return S.tell($('#fcmsg'), 'No previous card in this session yet.', false);
+      open(`<div class="row" style="justify-content:space-between"><b>${which === id ? 'Card info' : 'Previous card info'}</b><button class="btn small" id="iclose">Close</button></div>${cardInfo(which)}`).querySelector('#iclose').onclick = () => panel.innerHTML = ''; };
+    const due = () => { const p = open(`<label for="dd"><b>Set due date</b></label><p class="small muted">0 = today, 1 = tomorrow, 3-7 = a random day 3 to 7 days away. Add ! to also set the interval (for example 30!).</p>
+      <p class="row"><input id="dd" type="text" value="1" style="max-width:8rem" autocomplete="off"><button class="btn main small" id="dok">Set</button><button class="btn small" id="dcancel">Cancel</button></p><p class="msg" id="dmsg"></p>`);
+      const i = p.querySelector('#dd'); i.select();
+      const ok = () => { if (S.setDue(id, i.value)) after('Due date set.'); else S.tell(p.querySelector('#dmsg'), 'Type a number of days, like 0, 3, 3-7 or 30!', false); };
+      p.querySelector('#dok').onclick = ok; p.querySelector('#dcancel').onclick = () => panel.innerHTML = '';
+      i.onkeydown = e => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') panel.innerHTML = ''; }; };
+    const confirmIt = (text, yes) => { const p = open(`<p>${text}</p><p class="row"><button class="btn danger small" id="yes">Yes</button><button class="btn small" id="no">Cancel</button></p>`);
+      p.querySelector('#yes').onclick = yes; p.querySelector('#no').onclick = () => panel.innerHTML = ''; p.querySelector('#yes').focus(); };
+    // Own voice, like Anki's Record Own Voice
+    const record = async () => {
+      if (recorder) { recorder.stop(); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), chunks = [];
+        recorder = new MediaRecorder(stream); recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); if (voice) URL.revokeObjectURL(voice); voice = URL.createObjectURL(new Blob(chunks)); recorder = null; panel.innerHTML = ''; S.tell($('#fcmsg'), 'Recorded. Press V to hear it.', true); };
+        recorder.start();
+        open('<p><b>● Recording…</b> say the reading, then stop.</p><p class="row"><button class="btn main small" id="rstop">Stop <kbd>Shift+V</kbd></button></p>').querySelector('#rstop').onclick = () => recorder?.stop();
+      } catch { S.tell($('#fcmsg'), 'The microphone could not be used. Check the browser\'s permission for it.', false); }
+    };
+    const replay = () => voice ? new Audio(voice).play() : S.tell($('#fcmsg'), 'Nothing recorded yet. Press Shift+V to record your voice.', false);
+    const toggleAuto = () => { auto = !auto;
+      if (auto && !(+cfg.autoQ > 0) && !(+cfg.autoA > 0)) { auto = false; return S.tell($('#fcmsg'), 'Set how many seconds to show the question and answer first (Options → Auto advance).', false); }
+      after(auto ? 'Auto advance on.' : 'Auto advance off.', true); };
+    const learned = () => confirmIt('Mark this kanji as learned? It won\'t come up in any exercise or review until you re-add it.', () => { S.learn(c); onChange(); after('Marked as learned.'); });
+    // More menu (Anki's items, in the same order)
+    const ITEMS = [
+      ['flags'],
+      ['Bury card', '-', () => { S.buryCard(id); after('Card buried until tomorrow.'); }],
+      ['Bury note', '=', () => { S.buryNote(id); after('Both cards of this kanji are buried until tomorrow.'); }],
+      ['Reset card…', 'Ctrl+Alt+N', () => confirmIt('Reset this card to a new card? Its interval and ease are cleared (you can undo).', () => { S.resetCard(id); after('Card reset to new.'); })],
+      ['Set due date…', 'Ctrl+Shift+D', due],
+      [card?.susp ? 'Unsuspend card' : 'Suspend card', '@', () => { S.suspendCard(id); after(card?.susp ? 'Card unsuspended.' : 'Card suspended. It won\'t come up until you unsuspend it (from its kanji page).'); }],
+      ['Options', 'O', () => { location.hash = '#/settings?s=cards'; }],
+      ['Card info', 'I', () => info(id)],
+      ['Previous card info', 'Ctrl+Alt+I', () => info(prevCard)],
+      ['-'],
+      [S.isMarked(c) ? 'Unmark note' : 'Mark note', '*', () => { S.toggleMark(id); after(S.isMarked(c) ? 'Marked.' : 'Unmarked.', true); }],
+      ['Bury note', null],
+      [card?.susp ? 'Unsuspend note' : 'Suspend note', '!', () => { S.suspendNote(id); after(card?.susp ? 'Both cards unsuspended.' : 'Both cards of this kanji are suspended.'); }],
+      ['Mark as learned…', 'Ctrl+Delete', learned],
+      ['-'],
+      ['Replay audio', 'R', () => S.speak(word())],
+      ['Record own voice', 'Shift+V', record],
+      ['Replay own voice', 'V', replay],
+      [auto ? 'Stop auto advance' : 'Auto advance', 'Shift+A', toggleAuto],
+      ['-'],
+      [S.undoLabel() && !practice ? `Undo ${S.undoLabel().toLowerCase()}` : 'Undo', 'Ctrl+Z', doUndo],
+    ].filter(x => x[1] !== null);
+    const menu = $('#menu'), moreBtn = $('#more');
+    const closeMenu = () => { menu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); };
+    menu.innerHTML = ITEMS.map((x, i) => x[0] === 'flags'
+      ? `<div class="fc-flags" role="group" aria-label="Flag card"><span class="small muted">Flag</span>${S.FLAGS.slice(1).map(([n, col], f) => `<button class="fc-flag ${card?.flag === f + 1 ? 'on' : ''}" data-flag="${f + 1}" style="--c:${col}" title="${n} (Ctrl+${f + 1})" aria-label="${n} flag"></button>`).join('')}</div>`
+      : x[0] === '-' ? '<hr>' : `<button data-i="${i}" ${x[0].startsWith('Undo') && (practice || !S.undoLabel()) ? 'disabled' : ''}><span>${x[0]}</span><kbd>${x[1]}</kbd></button>`).join('');
+    moreBtn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; moreBtn.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button:not([disabled])')?.focus(); };
+    menu.onclick = e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); closeMenu();
+      if (b.dataset.flag) { const f = +b.dataset.flag; S.flag(id, f); after(S.cardOf(id).flag ? `${S.FLAGS[f][0]} flag.` : 'Flag removed.', true); } else ITEMS[+b.dataset.i][2](); };
+    menu.onkeydown = e => { if (e.key === 'Escape') { closeMenu(); moreBtn.focus(); } };
+    root.onclick = e => { if (!e.target.closest('.fc-more')) closeMenu(); };
+    $('#flip').onclick = flip; $('#edit').onclick = edit; $('#undo')?.addEventListener('click', doUndo);
+    // Shortcuts, the same as Anki's
+    keys = e => {
+      // Shift+1, Shift+2 and Shift+8 are !, @ and * (some keyboards report the digit instead).
+      const key = e.shiftKey && /^\d$/.test(e.key) && { Digit1: '!', Digit2: '@', Digit8: '*' }[e.code] || e.key, low = key.length === 1 ? key.toLowerCase() : key, ctrl = e.ctrlKey || e.metaKey, alt = e.altKey;
+      if (ctrl && !alt && low === 'z') return doUndo(), true;
+      if (ctrl && !alt && !e.shiftKey && /^[0-7]$/.test(key)) { const f = +key || card?.flag || 0; if (f) { S.flag(id, f); after(S.cardOf(id).flag ? `${S.FLAGS[f][0]} flag.` : 'Flag removed.', true); } return true; }
+      if (ctrl && alt && low === 'n') return ITEMS.find(x => x[1] === 'Ctrl+Alt+N')[2](), true;
+      if (ctrl && e.shiftKey && low === 'd') return due(), true;
+      if (ctrl && alt && low === 'i') return info(prevCard), true;
+      if (ctrl && key === 'Delete') return learned(), true;
+      if (ctrl || alt) return false;
+      const byKey = { '-': 0, '=': 0, '@': 0, '!': 0, '*': 0 };
+      if (key in byKey) { ITEMS.find(x => x[1] === key)[2](); return true; }
+      if (e.shiftKey && low === 'v') return record(), true;
+      if (e.shiftKey && low === 'a') return toggleAuto(), true;
+      if (e.shiftKey) return false;
+      if (low === 'r') return S.speak(word()), true;
+      if (low === 'v') return replay(), true;
+      if (low === 'i') return info(id), true;
+      if (low === 'o') return location.hash = '#/settings?s=cards', true;
+      if (low === 'e') return edit(), true;
+      if (key === 'Escape') { closeMenu(); panel.innerHTML = ''; return true; }
+      if (!flipped) { if (key === ' ' || key === 'Enter') return flip(), true; return false; }
+      if (/^[1-4]$/.test(key)) return grade(+key), true;
+      if (key === ' ' || key === 'Enter') return grade(3), true;
+      return false;
+    };
+    keys.mods = true;
+    if (reflip) flip();
   };
+  function doUndo() {
+    if (practice) return;
+    const u = S.undo(); if (!u) return;
+    if (u.what === 'Review') done = Math.max(0, done - 1);
+    onChange(); show(u.id, `Undone: ${u.what.toLowerCase()}.`);
+  }
   show();
+}
+
+/* ---------- Custom study (like Anki's) ---------- */
+function customStudy(root, onChange) {
+  const left = S.unstarted().length, today = S.today();
+  const OPTS = [['new', 'Increase today\'s new card limit'], ['rev', 'Increase today\'s review card limit'], ['forgotten', 'Review forgotten cards'], ['ahead', 'Review ahead'], ['preview', 'Preview new cards'], ['state', 'Study by card state or tag']];
+  root.innerHTML = `<div class="stage card cs"><h2>Custom study</h2>
+    <div class="cs-opts" role="radiogroup">${OPTS.map(([v, t], i) => `<label><input type="radio" name="cs" value="${v}" ${i ? '' : 'checked'}> ${t}</label>`).join('')}</div>
+    <div class="cs-box" id="csbox"></div>
+    <p class="small muted" id="csnote"></p>
+    <p class="row" style="justify-content:center"><button class="btn main" id="csok">OK</button><button class="btn" id="cscancel">Cancel</button></p><p class="msg" id="csmsg" aria-live="polite"></p></div>`;
+  const $ = s => root.querySelector(s), FL = S.FLAGS.slice(1).map(([n], i) => [String(i + 1), `${n} flag`]);
+  const STATES = [['any', 'Flagged cards (any flag)'], ...FL, ['marked', 'Marked notes'], ['leech', 'Leeches'], ['suspended', 'Suspended cards'], ['learning', 'Cards in learning'], ['review', 'Review cards, random order'], ['all', 'All started cards, random order']];
+  const paint = () => {
+    const v = root.querySelector('[name=cs]:checked').value, num = (label, val, unit) => `<label>${label} <input type="number" id="csn" min="1" max="9999" value="${val}" inputmode="numeric" style="width:6rem"> ${unit}</label>`;
+    $('#csbox').innerHTML = {
+      new: `<p class="small muted">Not started in your study list: ${left}. Added today: ${today.xn || 0}.</p>${num('Increase today\'s new card limit by', 10, 'cards')}`,
+      rev: `<p class="small muted">Added today: ${today.xr || 0}.</p>${num('Increase today\'s review limit by', 50, 'cards')}`,
+      forgotten: num('Review cards forgotten in the last', 1, 'days'),
+      ahead: num('Review ahead by', 1, 'days'),
+      preview: num('Preview', 10, 'new cards'),
+      state: `${num('Select', 100, 'cards')}<label>from <select id="css">${STATES.map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label>`,
+    }[v];
+    $('#csnote').textContent = v === 'new' || v === 'rev' ? 'The extra cards are added to today\'s normal flashcards.' : 'This is practice: your answers don\'t change when cards are due.';
+  };
+  root.querySelectorAll('[name=cs]').forEach(r => r.onchange = paint); paint();
+  $('#cscancel').onclick = () => study(root, onChange);
+  $('#csok').onclick = () => {
+    const v = root.querySelector('[name=cs]:checked').value, n = Math.max(1, Math.min(9999, Math.round(+$('#csn').value) || 1));
+    if (v === 'new' || v === 'rev') { S.extendLimit(v === 'new' ? 'new' : 'rev', n); onChange(); return study(root, onChange); }
+    const kind = v === 'state' ? (/^\d$|^any$/.test($('#css').value) ? 'flag' : $('#css').value) : v, ids = S.customCards(kind, n, $('#css')?.value);
+    if (!ids.length) return S.tell($('#csmsg'), 'No cards match that.', false);
+    const label = { forgotten: 'Forgotten cards', ahead: 'Review ahead', preview: 'Preview new' }[v] || STATES.find(x => x[0] === $('#css').value)[1];
+    study(root, onChange, { ids, label });
+  };
 }
 
 /* ---------- Quiz ---------- */
@@ -312,10 +522,88 @@ async function quiz() {
 }
 
 /* ---------- Settings and about ---------- */
+/* ---------- Flashcard options: the same groups and options as Anki's deck options ---------- */
+const ONOFF = [['on', 'On'], ['off', 'Off']];
+function cardsSection() {
+  const F = S.srs(), s = S.state.settings, sel = (id, opts, cur, attr = '') => `<select id="${id}" ${attr}>${opts.map(([v, t]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const field = (label, hint, ctl, id) => `<div class="field"><label ${id ? `for="${id}"` : ''}>${label}${hint ? `<br><span class="small muted">${hint}</span>` : ''}</label>${ctl}</div>`;
+  const num = (key, label, hint, min, max, step = 1) => field(label, hint, `<span class="count"><input type="number" id="o-${key}" data-srs="${key}" min="${min}" max="${max}" step="${step}" value="${F[key]}" inputmode="decimal"><span class="muted small">${min} to ${max}</span></span>`, 'o-' + key);
+  const pick = (key, label, hint, opts) => field(label, hint, sel('o-' + key, opts, F[key], `data-srs="${key}"`), 'o-' + key);
+  const steps = (key, label, hint) => field(label, hint, `<input type="text" id="o-${key}" data-srs="${key}" data-steps value="${esc(F[key])}" autocomplete="off" spellcheck="false" style="max-width:12rem">`, 'o-' + key);
+  const group = (title, body, help) => `<h3>${title}</h3>${help ? `<p class="small muted">${help}</p>` : ''}${body}`;
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return `<section class="card opts" id="s-cards"><h2>Flashcards</h2><p class="muted small">The same options as Anki's deck options. The defaults are Anki's defaults.</p>
+    ${group('Daily limits', `
+      ${field('New cards/day', 'New kanji started each day', `<span class="count"><input type="number" id="npd" min="0" max="9999" value="${+s.newPerDay}" inputmode="numeric"><span class="muted small">0 to 9999</span></span>`, 'npd')}
+      ${num('maxReviews', 'Maximum reviews/day', 'Review cards shown each day at most', 0, 9999)}
+      ${pick('newIgnoresLimit', 'New cards ignore review limit', 'When off, new cards stop once the review limit is reached', ONOFF)}`)}
+    ${group('New cards', `
+      ${steps('learnSteps', 'Learning steps', 'Delays before a new card graduates, like 1m 10m (s, m, h, d)')}
+      ${num('graduating', 'Graduating interval', 'Days until the next review after the last learning step', 1, 365)}
+      ${num('easyIvl', 'Easy interval', 'Days until the next review when a new card is answered Easy', 1, 365)}
+      ${pick('newOrder', 'Insertion order', 'Which new kanji come first', [['set', 'Sequential (study set order, most common first)'], ['random', 'Random']])}
+      ${field('Writing cards', 'Write-it-from-memory cards, added once you can read a kanji', sel('wr', [['1', 'On'], ['', 'Off']], s.writing ? '1' : ''), 'wr')}`)}
+    ${group('Lapses', `
+      ${steps('relearnSteps', 'Relearning steps', 'Delays after you forget a review card, like 10m')}
+      ${num('minIvl', 'Minimum interval', 'Smallest interval, in days, after a forgotten card is relearned', 1, 365)}
+      ${num('leechThreshold', 'Leech threshold', 'Times forgotten before a card counts as a leech', 1, 99)}
+      ${pick('leechAction', 'Leech action', '', [['tag', 'Tag only'], ['suspend', 'Suspend card']])}`)}
+    ${group('Display order', `
+      ${pick('newReviewOrder', 'New/review order', '', [['mix', 'Mix with reviews'], ['after', 'Show after reviews'], ['before', 'Show before reviews']])}
+      ${pick('reviewOrder', 'Review sort order', '', [['due', 'Due date, then random'], ['random', 'Random'], ['asc', 'Ascending intervals'], ['desc', 'Descending intervals'], ['overdue', 'Relative overdueness']])}`)}
+    ${group('FSRS', `
+      ${pick('algo', 'FSRS', 'Off uses Anki\'s default scheduler (SM-2). On uses FSRS, which gives longer intervals', ONOFF.map(([v, t]) => [v === 'on' ? 'fsrs' : 'sm2', t]))}
+      ${field('Desired retention', 'Used when FSRS is on. Higher means more reviews', sel('ret', [.8, .85, .9, .95].map(v => [v, v * 100 + '%']), s.retention), 'ret')}`)}
+    ${group('Burying', pick('burySiblings', 'Bury siblings', 'After you answer a kanji\'s reading card, its writing card waits until tomorrow (and the other way round)', ONOFF))}
+    ${group('Audio', pick('autoAudio', 'Read the answer aloud automatically', 'Says the kanji\'s first word when the answer is shown. R replays it', ONOFF))}
+    ${group('Timers', `
+      ${num('maxAnswerSecs', 'Maximum answer seconds', 'Longer answers are counted as this long in card info', 1, 600)}
+      ${pick('showTimer', 'Show on-screen timer', '', ONOFF)}
+      ${pick('stopTimer', 'Stop on-screen timer on answer', '', ONOFF)}`)}
+    ${group('Auto advance', `
+      ${num('autoQ', 'Seconds to show question for', '0 means it waits for you', 0, 600, 0.5)}
+      ${num('autoA', 'Seconds to show answer for', '0 means it waits for you', 0, 600, 0.5)}
+      ${pick('autoAAction', 'Answer action', '', [['bury', 'Bury card'], ['again', 'Answer Again'], ['hard', 'Answer Hard'], ['good', 'Answer Good']])}`,
+      'Start or stop it while reviewing with Shift+A, or More → Auto advance.')}
+    ${group('Easy days', `<div class="easydays">${DAYS.map((d, i) => field(d, '', sel('o-ed' + i, [[1, 'Normal'], [0.5, 'Reduced'], [0, 'Minimum']], F.easyDays[i], `data-ed="${i}"`), 'o-ed' + i)).join('')}</div>`,
+      'Days with fewer reviews. Intervals are nudged a day or two so cards land on other days.')}
+    ${group('Advanced', `
+      ${num('maxIvl', 'Maximum interval', 'Longest interval, in days', 1, 36500)}
+      ${num('startEase', 'Starting ease', 'Ease of a card when it graduates', 1.31, 5, 0.01)}
+      ${num('easyBonus', 'Easy bonus', 'Extra multiplier when a review card is answered Easy', 1, 5, 0.01)}
+      ${num('ivlMod', 'Interval modifier', 'Multiplies every review interval', 0.5, 2, 0.01)}
+      ${num('hardIvl', 'Hard interval', 'Multiplier when a review card is answered Hard', 0.5, 2, 0.01)}
+      ${num('newIvl', 'New interval', 'Multiplier for the interval of a forgotten card (0 = start over)', 0, 1, 0.01)}
+      ${num('rollover', 'Next day starts at', 'Hour (0 to 23) when a new day of reviews begins', 0, 23)}`)}
+    <p class="row"><button class="btn small" id="o-reset">Reset flashcard options</button></p><p class="msg" id="omsg" aria-live="polite"></p></section>`;
+}
+function wireCards(app, settings) {
+  const s = S.state.settings, $ = q => app.querySelector(q), msg = (t, ok = true) => S.tell($('#omsg'), t, ok);
+  $('#npd').onchange = e => { s.newPerDay = Math.min(9999, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = s.newPerDay; S.save(); };
+  $('#ret').onchange = async e => { s.retention = +e.target.value; S.save(); await S.makeScheduler(); };
+  $('#wr').onchange = e => { s.writing = !!e.target.value; S.save(); };
+  app.querySelectorAll('#s-cards [data-srs]').forEach(el => el.onchange = () => {
+    const key = el.dataset.srs, label = el.closest('.field').querySelector('label').childNodes[0].textContent.trim();
+    if ('steps' in el.dataset) {
+      const parts = el.value.trim().split(/[\s,]+/).filter(Boolean), mins = R.parseSteps(el.value);
+      if (parts.length !== mins.length) { el.value = S.srs()[key]; return msg(`${label}: use numbers with s, m, h or d, like 1m 10m 1d.`, false); }
+      el.value = R.stepsText(mins); S.setSrs(key, el.value); return msg(`${label} saved.`);
+    }
+    if (el.type === 'number') {
+      const v = Math.min(+el.max, Math.max(+el.min, +el.value)), ok = !isNaN(+el.value) && el.value !== '' && v === +el.value;
+      const n = isNaN(v) ? S.SRS_DEFAULTS[key] : +(+v).toFixed(2); el.value = n; S.setSrs(key, n);
+      return msg(ok ? `${label} saved.` : `${label} must be ${el.min} to ${el.max}, so it's set to ${n}.`, ok);
+    }
+    S.setSrs(key, el.value); msg(`${label} saved.`);
+  });
+  app.querySelectorAll('#s-cards [data-ed]').forEach(el => el.onchange = () => { const d = [...S.srs().easyDays]; d[+el.dataset.ed] = +el.value; S.setSrs('easyDays', d); msg('Easy days saved.'); });
+  $('#o-reset').onclick = () => { S.resetSrs(); s.newPerDay = 10; s.writing = true; s.retention = 0.9; S.save(); S.makeScheduler(); settings('cards'); S.tell(app.querySelector('#omsg'), 'Flashcard options are back to their defaults.', true); };
+}
+
 function settings(jump) {
   const s = S.state.settings, sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const added = S.addedKanji().length, removed = S.removedKanji().length, learned = S.learnedKanji().length;
-  const SECTIONS = [['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  const SECTIONS = [['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['cards', 'Flashcards'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
   const L = Pf.look(), G = Pf.general(), opts = o => Object.entries(o).map(([v, t]) => [v, Array.isArray(t) ? t[0] : t]);
   app.innerHTML = `<h1>Settings</h1><p class="muted">Changes save straight away, in this browser.</p>
    <div class="subnav" role="navigation" aria-label="Settings sections">${SECTIONS.map(([id, t]) => `<button class="btn small" data-jump="${id}">${t}</button>`).join('')}</div>
@@ -336,12 +624,11 @@ function settings(jump) {
     <div class="field"><label for="l-motion">Motion<br><span class="small muted">Card flips and other animations</span></label>${sel('l-motion', [['system', 'Match my device'], ['full', 'Always animate'], ['reduce', 'Reduce motion']], L.motion)}</div>
     <div class="field"><label for="l-keys">Keyboard hints<br><span class="small muted">The 1–4 and Space badges on buttons</span></label>${sel('l-keys', [['on', 'Show'], ['off', 'Hide']], L.keys)}</div>
     <p class="row"><button class="btn small" id="l-reset">Reset appearance</button></p></section>
-   <section class="card" id="s-study"><h2>Study</h2><p class="muted small">What you study, and how flashcards are scheduled.</p>
+   <section class="card" id="s-study"><h2>Study</h2><p class="muted small">What you study.</p>
     <div class="field"><span>Study sets</span><span><b>${esc(S.setsLabel())}</b> · <a href="#/sets">Change</a></span></div>
     <div class="field"><span>My study list<br><span class="small muted">Your sets plus single kanji you added</span></span><span><b>${S.studyKanji().length} kanji</b>${added ? ` · ${added} added` : ''}${removed ? ` · ${removed} taken out` : ''}${learned ? ` · ${learned} learned` : ''} · <a href="#/sets">Manage</a></span></div>
-    <div class="field"><label for="npd">New kanji per day</label><span class="count"><input type="number" id="npd" min="0" max="100" value="${+s.newPerDay}" inputmode="numeric"><span class="muted small">0 to 100</span></span></div>
-    <div class="field"><label for="ret">Target recall<br><span class="small muted">Higher means more reviews</span></label>${sel('ret', [.8, .85, .9, .95].map(v => [v, v * 100 + '%']), s.retention)}</div>
-    <div class="field"><label for="wr">Writing cards<br><span class="small muted">Added once you can read a kanji</span></label>${sel('wr', [['1', 'On'], ['', 'Off']], s.writing ? '1' : '')}</div></section>
+    <p class="small"><a href="#/settings?s=cards">Flashcard options</a> (new cards per day, learning steps, intervals and more) are in their own section.</p></section>
+   ${cardsSection()}
    <section class="card" id="s-display"><h2>Readings</h2><p class="muted small">How readings and sentences are shown and spoken.</p>
     <div class="field"><label for="hon">On'yomi readings<br><span class="small muted">Chinese-derived readings, like ニチ in 日</span></label>${sel('hon', [['', 'Katakana (ニチ)'], ['1', 'Hiragana (にち)']], s.hiraganaOn ? '1' : '')}</div>
     <div class="field"><label for="fur">Furigana in example sentences<br><span class="small muted">Small readings above the kanji</span></label>${sel('fur', [['1', 'Show'], ['', 'Hide']], s.furigana ? '1' : '')}</div>
@@ -393,9 +680,7 @@ function settings(jump) {
   };
   app.querySelector('#fur').onchange = e => { s.furigana = !!e.target.value; S.save(); };
   const $ = id => app.querySelector(id), msg = t => $('#msg').textContent = t;
-  $('#npd').onchange = e => { s.newPerDay = Math.min(100, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = s.newPerDay; S.save(); };
-  $('#ret').onchange = async e => { s.retention = +e.target.value; S.save(); await S.makeScheduler(); };
-  $('#wr').onchange = e => { s.writing = !!e.target.value; S.save(); };
+  wireCards(app, settings);
   $('#hon').onchange = e => { s.hiraganaOn = !!e.target.value; S.save(); };
   const dIn = [...app.querySelectorAll('[data-mode]')], dmsg = $('#dmsg');
   dIn.forEach(i => i.onchange = () => { const m = i.dataset.mode, c = S.COUNTS[m], n = S.setCountDefault(m, i.value); const fixed = String(n) !== i.value.trim(); i.value = n;
@@ -415,7 +700,7 @@ function about() {
    <li>Stroke data comes from ${a('https://kanjivg.tagaini.net/', 'KanjiVG')} © Ulrich Apel, ${a('https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY-SA 3.0')}.</li>
    <li>Example sentences come from the Tanaka Corpus, maintained by the ${a('https://tatoeba.org/', 'Tatoeba')} project, ${a('https://creativecommons.org/licenses/by/2.0/fr/', 'CC BY 2.0 FR')}.</li>
    <li>JLPT levels come from ${a('https://github.com/davidluzgouveia/kanji-data', 'kanji-data')} (MIT). There is no official JLPT kanji list, so levels are a community estimate.</li>
-   <li>Scheduling uses ${a('https://github.com/open-spaced-repetition/ts-fsrs', 'ts-fsrs')} (MIT). Kana conversion uses ${a('https://wanakana.com/', 'WanaKana')} (MIT).</li></ul>
+   <li>Flashcards are scheduled like Anki's default scheduler; the FSRS option uses ${a('https://github.com/open-spaced-repetition/ts-fsrs', 'ts-fsrs')} (MIT). Kana conversion uses ${a('https://wanakana.com/', 'WanaKana')} (MIT).</li></ul>
    <p class="muted">The data was filtered and reformatted for this site. The adapted CC BY-SA data in <code>site/data</code> stays under the same licenses.</p></div>`;
 }
 
@@ -605,7 +890,7 @@ H.setupPad({ button: document.getElementById('pad-btn'), link });
 document.getElementById('search').onsubmit = e => { e.preventDefault(); const q = qInput.value.trim(); if (q) location.hash = '#/search?' + new URLSearchParams({ q }); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) S.speak(b.dataset.say); });
 document.addEventListener('keydown', e => {
-  if (!keys || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (!keys || ((e.ctrlKey || e.metaKey || e.altKey) && !keys.mods) || e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.target.closest?.('a') && e.key === 'Enter') return;
   if (keys(e)) e.preventDefault();
 });

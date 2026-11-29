@@ -1,16 +1,17 @@
-// Data loading, saved progress (localStorage) and FSRS scheduling.
+// Data loading, saved progress (localStorage) and flashcard scheduling (see srs.js).
+import * as R from './srs.js?v=20261129124059';
 const KEY = 'fude.v1';
 const DEFAULTS = { newPerDay: 10, retention: 0.9, writing: true, level: 'N5', set: null, studySet: null, studySets: null, furigana: true };
 export const ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
-const fresh = () => ({ cards: {}, days: {}, quiz: { right: 0, total: 0 }, games: {}, hist: {}, challenge: { cur: null, log: [] }, learned: {}, settings: { ...DEFAULTS } });
+const fresh = () => ({ cards: {}, days: {}, quiz: { right: 0, total: 0 }, games: {}, hist: {}, challenge: { cur: null, log: [] }, learned: {}, notes: {}, marks: {}, settings: { ...DEFAULTS } });
 
 export let state = fresh();
 export const data = { levels: [], kanji: [], by: new Map(), aux: {}, sets: [], setOf: new Map() };
-let scheduler;
 const cache = {};
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-export const dayKey = (d = new Date()) =>
+// Today's key starts at the rollover hour (4 am by default, like Anki); explicit dates use the calendar day.
+export const dayKey = (d = new Date(Date.now() - (+state?.settings?.srs?.rollover >= 0 ? +state.settings.srs.rollover : 4) * 3600e3)) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function merge(raw) {
@@ -20,6 +21,8 @@ function merge(raw) {
     if (raw.days && typeof raw.days === 'object') s.days = raw.days;
     if (raw.hist && typeof raw.hist === 'object') s.hist = raw.hist;
     if (raw.learned && typeof raw.learned === 'object') s.learned = raw.learned;
+    if (raw.notes && typeof raw.notes === 'object') s.notes = raw.notes;
+    if (raw.marks && typeof raw.marks === 'object') s.marks = raw.marks;
     if (raw.challenge && typeof raw.challenge === 'object') s.challenge = { cur: raw.challenge.cur || null, log: Array.isArray(raw.challenge.log) ? raw.challenge.log : [] };
     Object.assign(s.quiz, raw.quiz);
     Object.assign(s.games, raw.games);
@@ -58,9 +61,7 @@ async function loadSet(name) {
 }
 export const load = name => (cache[name] ??= loadSet(name).catch(e => { delete cache[name]; throw e; }));
 
-export async function makeScheduler() {
-  scheduler = await FSRS.DefaultScheduler({ desiredRetention: state.settings.retention, enableFuzz: true, allowModelOverride: false });
-}
+export async function makeScheduler() { await R.fsrsScheduler(+state.settings.retention || 0.9); }
 export async function init() {
   try { state = merge(JSON.parse(localStorage.getItem(KEY))); } catch { state = fresh(); }
   data.levels = await get('levels.json');
@@ -76,15 +77,12 @@ export async function init() {
   // Several study sets can be chosen at once; older saves had just one.
   const ids = (state.settings.studySets || [state.settings.studySet]).filter(id => getSet(id));
   state.settings.studySets = ids.length ? ids : [state.settings.studySet];
+  // Cards saved by the older FSRS-only version get Anki-style fields (their FSRS data is kept).
+  for (const id in state.cards) state.cards[id] = R.migrate(state.cards[id]);
   await makeScheduler();
 }
 
 // Card ids: "r:衛" = read it (meaning + reading), "w:衛" = write it from memory.
-const revive = c => {
-  const o = { ...c };
-  for (const k in o) if (typeof o[k] === 'string' && /^\d{4}-\d\d-\d\dT/.test(o[k])) o[k] = new Date(o[k]);
-  return o;
-};
 /* ---------- Study sets: each level cut into small sets, most common kanji first ---------- */
 export const SET_SIZE = 23;
 export const LEVEL_NAMES = { N5: 'Beginner', N4: 'Elementary', N3: 'Intermediate', N2: 'Upper intermediate', N1: 'Advanced' };
@@ -212,53 +210,176 @@ export function historyOf(c) {
 
 export const dueOf = c => new Date(c.dueAt).getTime();
 export const today = () => (state.days[dayKey()] ??= { n: 0, r: 0 });
-const inLevel = id => data.by.has(id.slice(2)) && !isLearned(id.slice(2)) && (state.settings.writing || id[0] === 'r');
 
-export function dueCards(now = Date.now()) {
-  return Object.keys(state.cards).filter(id => inLevel(id) && dueOf(state.cards[id]) <= now)
-    .sort((a, b) => dueOf(state.cards[a]) - dueOf(state.cards[b]));
+/* ---------- Flashcard options (Anki's deck options) ---------- */
+export const SRS_DEFAULTS = R.SRS_DEFAULTS;
+export const srs = () => ({ ...R.SRS_DEFAULTS, ...state.settings.srs });
+export function setSrs(key, v) { state.settings.srs = { ...state.settings.srs, [key]: v }; save(); }
+export function resetSrs() { delete state.settings.srs; save(); }
+const roll = () => +srs().rollover || 0;
+const dayOf = ms => R.dayNum(ms, roll());
+
+/* ---------- Queues ---------- */
+const usable = id => data.by.has(id.slice(2)) && !isLearned(id.slice(2)) && (state.settings.writing || id[0] === 'r');
+const active = id => { const c = state.cards[id]; return !c || (!c.susp && c.bury !== dayKey()); };
+const isFresh = c => !c || (!c.type && !c.pri);
+/** What's left today: learning cards due now, reviews due today (within the daily limit), and new cards. */
+export function queue(now = Date.now()) {
+  const cfg = srs(), t = today(), dn = dayOf(now), end = R.dayStart(dn + 1, roll()), learn = [], review = [], extra = [];
+  let learnToday = 0;
+  for (const id in state.cards) {
+    if (!usable(id) || !active(id)) continue;
+    const c = state.cards[id], due = dueOf(c);
+    if (c.type === 1 || c.type === 3) { if (due <= now) learn.push(id); if (due < end) learnToday++; }
+    else if (c.type === 2) { if (dayOf(due) <= dn) review.push(id); }
+    else if ((id[0] === 'w' || c.pri) && due <= now) extra.push(id); // writing cards and kanji added by hand skip the new-card limit
+  }
+  learn.sort((a, b) => dueOf(state.cards[a]) - dueOf(state.cards[b]));
+  const C = id => state.cards[id], rnd = id => R.seeded(id + dayKey()), over = id => (dn - dayOf(dueOf(C(id))) + 1) / Math.max(1, C(id).ivl);
+  const sorts = { due: (a, b) => dayOf(dueOf(C(a))) - dayOf(dueOf(C(b))) || rnd(a) - rnd(b), random: (a, b) => rnd(a) - rnd(b),
+    asc: (a, b) => C(a).ivl - C(b).ivl || rnd(a) - rnd(b), desc: (a, b) => C(b).ivl - C(a).ivl || rnd(a) - rnd(b), overdue: (a, b) => over(b) - over(a) || rnd(a) - rnd(b) };
+  review.sort(sorts[cfg.reviewOrder] || sorts.due);
+  const revLeft = Math.max(0, (+cfg.maxReviews || 0) + (t.xr || 0) - (t.rv || 0));
+  review.splice(revLeft);
+  let newLeft = Math.max(0, (+state.settings.newPerDay || 0) + (t.xn || 0) - (t.n || 0));
+  if (cfg.newIgnoresLimit !== 'on') newLeft = Math.min(newLeft, Math.max(0, revLeft - review.length));
+  const fresh = studyKanji().map(k => 'r:' + k.c).filter(id => isFresh(state.cards[id]) && active(id));
+  if (cfg.newOrder === 'random') fresh.sort((a, b) => R.seeded(a) - R.seeded(b));
+  return { learn, review, neu: [...extra, ...fresh.slice(0, newLeft)], learnToday: Math.max(learnToday, learn.length) };
 }
+export const dueCards = () => { const q = queue(); return [...q.learn, ...q.review]; };
+export const newCards = () => queue().neu;
+/** The next card to show, in the order chosen in the display order options. */
+export function nextCardId() {
+  const q = queue(), cfg = srs();
+  if (q.learn.length) return q.learn[0];
+  if (!q.review.length || !q.neu.length) return q.review[0] || q.neu[0] || nextLearningDue();
+  if (cfg.newReviewOrder === 'before') return q.neu[0];
+  if (cfg.newReviewOrder === 'after') return q.review[0];
+  // Spread new cards evenly between reviews, in proportion to how many of each are left.
+  const share = q.neu.length / (q.neu.length + q.review.length), r = today().r;
+  return Math.floor((r + 1) * share) > Math.floor(r * share) ? q.neu[0] : q.review[0];
+}
+/** Learning cards due in the next 20 minutes, shown early when nothing else is left (like Anki's learn ahead). */
 export function nextLearningDue() {
   const end = Date.now() + 20 * 60e3;
-  return Object.keys(state.cards).filter(id => inLevel(id) && dueOf(state.cards[id]) <= end)
+  return Object.keys(state.cards).filter(id => usable(id) && active(id) && (state.cards[id].type === 1 || state.cards[id].type === 3) && dueOf(state.cards[id]) <= end)
     .sort((a, b) => dueOf(state.cards[a]) - dueOf(state.cards[b]))[0];
 }
-export function newCards() {
-  const left = Math.max(0, state.settings.newPerDay - (state.days[dayKey()]?.n || 0));
-  // New kanji only come from your study sets, in wheel order. (Reviews of kanji you started earlier still come up.)
-  return unstarted().slice(0, left).map(k => 'r:' + k.c);
-}
 /** Kanji in your study sets that you haven't started yet. */
-export const unstarted = () => studyKanji().filter(k => !state.cards['r:' + k.c]);
+export const unstarted = () => studyKanji().filter(k => isFresh(state.cards['r:' + k.c]));
 // A writing card unlocks once its reading card has graduated to day-long intervals.
 export function unlockWriting(c) {
   if (state.settings.writing && !state.cards['w:' + c] && status(c) !== 'new') {
     const r = state.cards['r:' + c];
-    if (r && dueOf(r) - Date.now() > 12 * 3600e3) state.cards['w:' + c] = scheduler.newCard({ now: new Date(Date.now() + 20 * 3600e3) }); // first asked the next day
+    if (r && r.type === 2) state.cards['w:' + c] = R.newCard(Date.now() + 20 * 3600e3); // first asked the next day
   }
 }
-const cardFor = id => state.cards[id] ? revive(state.cards[id]) : scheduler.newCard({ now: new Date() });
-export function preview(id) {
-  const now = new Date(), out = {};
-  for (const p of scheduler.preview({ card: cardFor(id), now })) out[p.grade] = new Date(p.card.dueAt) - now;
+
+/* ---------- Answering ---------- */
+const cardFor = id => state.cards[id] || R.newCard(Date.now());
+const step = (c, g, now, id) => { const cfg = srs(); return cfg.algo === 'fsrs' ? R.fsrsNext(c, g, now, cfg) : R.sm2(c, g, now, cfg, R.seeded(id + ':' + (c.reps || 0))); };
+const daysText = d => d < 30 ? `${d} d` : d < 365 ? `${+(d / 30).toFixed(1)} mo` : `${+(d / 365).toFixed(1)} y`;
+/** Labels for the four answer buttons, like Anki's: "<1 min", "10 min", "4 d", "1.2 mo". */
+export function previewLabels(id) {
+  const now = Date.now(), c = cardFor(id), out = {};
+  for (const g of [1, 2, 3, 4]) { const n = step(c, g, now, id), ms = dueOf(n) - now; out[g] = n.type === 2 && ms > 12 * 3600e3 ? daysText(n.ivl) : span(ms); }
   return out;
 }
-export function review(id, grade) {
-  const isNew = !state.cards[id];
-  state.cards[id] = scheduler.review({ card: cardFor(id), grade, now: new Date() }).card;
-  const t = today(); t.r++; if (isNew) t.n++;
-  record(id.slice(2), id[0] === 'r' ? 'flash' : 'write', grade > 1);
-  if (id[0] === 'r') unlockWriting(id.slice(2));
-  save();
+/** How long until each answer would bring the card back, in ms. */
+export function preview(id) {
+  const now = Date.now(), c = cardFor(id), out = {};
+  for (const g of [1, 2, 3, 4]) out[g] = dueOf(step(c, g, now, id)) - now;
+  return out;
 }
+const undos = [], clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+/** Remember a card (and its sibling) before a change, so Undo can put it back. */
+function snapshot(id, what) {
+  const c = id.slice(2), sib = (id[0] === 'r' ? 'w:' : 'r:') + c;
+  undos.push({ id, what, day: dayKey(), cards: { [id]: clone(state.cards[id]), [sib]: clone(state.cards[sib]) }, t: clone(today()), hist: clone(state.hist[c]), mark: state.marks[c] });
+  if (undos.length > 50) undos.shift();
+}
+export const undoLabel = () => undos.at(-1)?.what || '';
+export function undo() {
+  const u = undos.pop(); if (!u) return null;
+  for (const [id, v] of Object.entries(u.cards)) v === undefined ? delete state.cards[id] : state.cards[id] = v;
+  state.days[u.day] = u.t; const c = u.id.slice(2);
+  u.hist === undefined ? delete state.hist[c] : state.hist[c] = u.hist;
+  u.mark ? state.marks[c] = u.mark : delete state.marks[c];
+  save(); return u;
+}
+export function review(id, grade, ms = 0) {
+  if (![1, 2, 3, 4].includes(grade)) return null;
+  const now = Date.now(), cfg = srs(), before = cardFor(id), t = today(), c = id.slice(2), sib = (id[0] === 'r' ? 'w:' : 'r:') + c;
+  snapshot(id, 'Review');
+  const n = step(before, grade, now, id);
+  n.log = [...(before.log || []), [now, grade, n.type === 2 ? n.ivl : -Math.max(1, Math.round((dueOf(n) - now) / 60e3)), before.type || 0, Math.round(Math.min(ms, (+cfg.maxAnswerSecs || 60) * 1000))]].slice(-40);
+  delete n.pri; delete n.bury;
+  state.cards[id] = n;
+  t.r++; if (!before.type) t.n++; if (before.type === 2) t.rv = (t.rv || 0) + 1;
+  if (cfg.burySiblings === 'on' && state.cards[sib] && (!state.cards[sib].type || state.cards[sib].type === 2)) state.cards[sib].bury = dayKey();
+  record(c, id[0] === 'r' ? 'flash' : 'write', grade > 1);
+  if (id[0] === 'r') unlockWriting(c);
+  save();
+  return n;
+}
+
+/* ---------- Card actions (Anki's More menu) ---------- */
+const ensure = id => (state.cards[id] ??= R.newCard(Date.now()));
+const act = (id, what, fn) => { snapshot(id, what); fn(ensure(id)); save(); };
+export const FLAGS = [null, ['Red', '#e0443e'], ['Orange', '#f08a24'], ['Green', '#2f9e44'], ['Blue', '#2f74d0'], ['Pink', '#e0559e'], ['Turquoise', '#16a3a3'], ['Purple', '#8a4fd8']];
+export const flag = (id, n) => act(id, 'Flag', c => { c.flag = c.flag === n ? 0 : n; });
+export const buryCard = id => act(id, 'Bury card', c => { c.bury = dayKey(); });
+const both = (id, fn) => { for (const x of ['r:', 'w:']) { const k = x + id.slice(2); if (state.cards[k] || k === id) fn(ensure(k)); } };
+export const buryNote = id => { snapshot(id, 'Bury note'); both(id, c => { c.bury = dayKey(); }); save(); };
+export const suspendCard = id => act(id, 'Suspend card', c => { c.susp = !c.susp; });
+export const suspendNote = id => { snapshot(id, 'Suspend note'); const on = !state.cards[id]?.susp; both(id, c => { c.susp = on; }); save(); };
+export const resetCard = id => act(id, 'Reset card', c => { const keep = { flag: c.flag }; for (const k in c) delete c[k]; Object.assign(c, R.newCard(Date.now()), keep); });
+/** Set due date like Anki: "0" today, "1" tomorrow, "3-7" a random day in that range. A "!" also sets the interval. */
+export function setDue(id, spec) {
+  const m = String(spec).trim().match(/^(\d+)(?:\s*-\s*(\d+))?\s*(!)?$/); if (!m) return false;
+  const lo = +m[1], hi = m[2] ? Math.max(lo, +m[2]) : lo, days = lo + Math.floor(Math.random() * (hi - lo + 1));
+  act(id, 'Set due date', c => {
+    if (c.type !== 2) { c.type = 2; c.step = 0; c.ease ||= +srs().startEase || 2.5; c.ivl = Math.max(1, days); }
+    if (m[3]) c.ivl = Math.max(1, days);
+    c.dueAt = new Date(days ? R.dayStart(dayOf(Date.now()) + days, roll()) : Date.now()).toISOString(); delete c.bury; delete c.pri; });
+  return true;
+}
+export const isMarked = c => !!state.marks[c];
+export const toggleMark = id => { snapshot(id, 'Mark note'); const c = id.slice(2); state.marks[c] ? delete state.marks[c] : state.marks[c] = Date.now(); save(); };
+export const noteOf = c => state.notes[c] || '';
+export const setNote = (c, text) => { text = String(text).trim(); text ? state.notes[c] = text.slice(0, 2000) : delete state.notes[c]; save(); };
+export const cardOf = id => state.cards[id];
+
+/* ---------- Custom study (like Anki's Custom Study) ---------- */
+export function extendLimit(kind, n) { const t = today(); n = Math.max(0, Math.round(+n) || 0); if (kind === 'new') t.xn = (t.xn || 0) + n; else t.xr = (t.xr || 0) + n; save(); }
+/** Cards for a practice session. These answers don't change when cards are due. */
+export function customCards(kind, n, opt) {
+  const now = Date.now(), dn = dayOf(now), C = id => state.cards[id], all = Object.keys(state.cards).filter(id => usable(id) && C(id).type);
+  const pick = {
+    forgotten: () => all.filter(id => (C(id).log || []).some(([t, g]) => g === 1 && now - t <= n * 864e5)),
+    ahead: () => all.filter(id => C(id).type === 2 && dayOf(dueOf(C(id))) > dn && dayOf(dueOf(C(id))) <= dn + n).sort((a, b) => dueOf(C(a)) - dueOf(C(b))),
+    preview: () => unstarted().map(k => 'r:' + k.c),
+    flag: () => Object.keys(state.cards).filter(id => usable(id) && (opt === 'any' ? C(id).flag : C(id).flag === +opt)),
+    marked: () => Object.keys(state.marks).filter(c => data.by.has(c)).map(c => 'r:' + c),
+    leech: () => all.filter(id => C(id).leech),
+    suspended: () => Object.keys(state.cards).filter(id => usable(id) && C(id).susp),
+    learning: () => all.filter(id => C(id).type === 1 || C(id).type === 3),
+    review: () => shuffle(all.filter(id => C(id).type === 2)),
+    all: () => shuffle(all),
+  }[kind];
+  const limit = kind === 'forgotten' || kind === 'ahead' ? 9999 : Math.max(1, Math.round(+n) || 9999);
+  return pick ? pick().slice(0, limit) : [];
+}
+
 export function addToStudy(c) {
-  if (state.cards['r:' + c]) return;
-  state.cards['r:' + c] = scheduler.newCard({ now: new Date() }); today().n++; save();
+  const id = 'r:' + c; if (!isFresh(state.cards[id])) return;
+  const x = ensure(id); x.pri = true; x.dueAt = new Date().toISOString(); save();
 }
 export function status(c) {
   const k = state.cards['r:' + c];
-  if (!k) return 'new';
-  return (k.stability || 0) >= 21 ? 'known' : 'learning';
+  if (isFresh(k)) return 'new';
+  return k.type === 2 && k.ivl >= 21 ? 'known' : 'learning';
 }
 export function streak() {
   const d = new Date(); let n = 0;
