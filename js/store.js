@@ -267,8 +267,9 @@ export const span = ms => {
 export function speak(text) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 0.9;
-  const v = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-').startsWith('ja')); if (v) u.voice = v;
+  const g = state.settings.general || {}; if (g.speech === 'off') return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = +g.rate || 0.9;
+  const ja = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ja')), v = ja.find(v => v.name === g.voice) || ja[0]; if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };

@@ -5,6 +5,7 @@ import * as M from './match.js';
 import * as P from './puzzles.js';
 import * as H from './handwrite.js';
 import * as C from './challenge.js';
+import * as Pf from './prefs.js';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -115,7 +116,7 @@ async function kanjiPage(c) {
       return `<div class="sent"><div class="jp" lang="ja">${s.j.map(t => typeof t === 'string' ? hi(esc(t)) : `<button data-gloss="${esc(`${t[1]}（${t[2]}）: ${t[3]}`)}">${hi(ruby(t[0]))}</button>`).join('')}${say(plain)}</div>
       <div>${esc(s.e)}</div><div class="gloss" aria-live="polite"></div></div>`; }).join('')}</div>
   <div class="row" style="justify-content:space-between">${prev ? `<a class="btn" lang="ja" href="${link(prev.c)}">← ${esc(prev.c)}</a>` : '<span></span>'}${next ? `<a class="btn" lang="ja" href="${link(next.c)}">${esc(next.c)} →</a>` : ''}</div>`;
-  const svg = D.makeBox(`Stroke order for ${c}`); app.querySelector('#box').append(svg); D.drawStatic(svg, strokes[c], true);
+  const svg = D.makeBox(`Stroke order for ${c}`); app.querySelector('#box').append(svg); D.drawStatic(svg, strokes[c], Pf.general().strokeNums !== 'off');
   app.querySelector('#anim').onclick = () => D.animate(svg, strokes[c]);
   app.querySelector('#add')?.addEventListener('click', () => { S.addToStudy(c); kanjiPage(c); });
   const after = t => { kanjiPage(c).then(() => S.tell(app.querySelector('#kmsg'), t, true)); };
@@ -307,18 +308,39 @@ async function quiz() {
 function settings(jump) {
   const s = S.state.settings, sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const added = S.addedKanji().length, removed = S.removedKanji().length, learned = S.learnedKanji().length;
-  const SECTIONS = [['study', 'Study'], ['display', 'Display'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  const SECTIONS = [['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  const L = Pf.look(), G = Pf.general(), opts = o => Object.entries(o).map(([v, t]) => [v, Array.isArray(t) ? t[0] : t]);
   app.innerHTML = `<h1>Settings</h1><p class="muted">Changes save straight away, in this browser.</p>
    <div class="subnav" role="navigation" aria-label="Settings sections">${SECTIONS.map(([id, t]) => `<button class="btn small" data-jump="${id}">${t}</button>`).join('')}</div>
+   <section class="card" id="s-general"><h2>General</h2><p class="muted small">How the site opens and behaves.</p>
+    <div class="field"><label for="g-start">Start page<br><span class="small muted">What opens when you visit the site</span></label>${sel('g-start', opts(Pf.PAGES), G.start)}</div>
+    <div class="field"><span>Menu items<br><span class="small muted">Settings always stays in the menu</span></span><span class="navpick">${Pf.NAV_ITEMS.map(id => `<label><input type="checkbox" data-nav="${id}" ${G.nav.includes(id) ? 'checked' : ''}> ${Pf.PAGES[id]}</label>`).join('')}</span></div>
+    <div class="field"><label for="g-strokes">Stroke numbers<br><span class="small muted">On the stroke diagram of kanji pages</span></label>${sel('g-strokes', [['on', 'Show'], ['off', 'Hide']], G.strokeNums)}</div>
+    <p class="row"><button class="btn small" id="g-reset">Reset general settings</button></p></section>
+   <section class="card" id="s-look"><h2>Appearance</h2><p class="muted small">Changes show straight away.</p>
+    <div class="field"><label for="l-theme">Theme</label>${sel('l-theme', opts(Pf.THEMES), L.theme)}</div>
+    <div class="field"><span>Accent colour<br><span class="small muted">Buttons, links and highlights</span></span><span class="swatches" role="radiogroup" aria-label="Accent colour">${Object.entries(Pf.ACCENTS).map(([id, [name, c]]) => `<button class="swatch" role="radio" aria-checked="${L.accent === id}" data-accent="${id}" style="--c:${c}" title="${name}" aria-label="${name}"></button>`).join('')}</span></div>
+    <div class="field"><label for="l-text">Text size</label><span class="range"><input type="range" id="l-text" min="80" max="140" step="5" value="${L.text}"><output id="l-text-v">${L.text}%</output></span></div>
+    <div class="field"><label for="l-kfont">Kanji font<br><span class="small muted">Big kanji on cards and pages</span></label><span>${sel('l-kfont', opts(Pf.FONTS), L.kanjiFont)}<span class="fontdemo" lang="ja" style="font-family:var(--jp-serif)">書道</span></span></div>
+    <div class="field"><label for="l-jfont">Japanese text font<br><span class="small muted">Words, readings and sentences</span></label><span>${sel('l-jfont', opts(Pf.FONTS), L.jpFont)}<span class="fontdemo" lang="ja">日本語</span></span></div>
+    <div class="field"><label for="l-width">Page width</label>${sel('l-width', [['normal', 'Normal'], ['wide', 'Wide'], ['full', 'Full width']], L.width)}</div>
+    <div class="field"><label for="l-density">Spacing</label>${sel('l-density', [['compact', 'Compact'], ['comfy', 'Comfortable'], ['roomy', 'Roomy']], L.density)}</div>
+    <div class="field"><label for="l-corners">Corners</label>${sel('l-corners', [['round', 'Rounded'], ['square', 'Square']], L.corners)}</div>
+    <div class="field"><label for="l-motion">Motion<br><span class="small muted">Card flips and other animations</span></label>${sel('l-motion', [['system', 'Match my device'], ['full', 'Always animate'], ['reduce', 'Reduce motion']], L.motion)}</div>
+    <div class="field"><label for="l-keys">Keyboard hints<br><span class="small muted">The 1–4 and Space badges on buttons</span></label>${sel('l-keys', [['on', 'Show'], ['off', 'Hide']], L.keys)}</div>
+    <p class="row"><button class="btn small" id="l-reset">Reset appearance</button></p></section>
    <section class="card" id="s-study"><h2>Study</h2><p class="muted small">What you study, and how flashcards are scheduled.</p>
     <div class="field"><span>Study sets</span><span><b>${esc(S.setsLabel())}</b> · <a href="#/sets">Change</a></span></div>
     <div class="field"><span>My study list<br><span class="small muted">Your sets plus single kanji you added</span></span><span><b>${S.studyKanji().length} kanji</b>${added ? ` · ${added} added` : ''}${removed ? ` · ${removed} taken out` : ''}${learned ? ` · ${learned} learned` : ''} · <a href="#/sets">Manage</a></span></div>
     <div class="field"><label for="npd">New kanji per day</label><span class="count"><input type="number" id="npd" min="0" max="100" value="${+s.newPerDay}" inputmode="numeric"><span class="muted small">0 to 100</span></span></div>
     <div class="field"><label for="ret">Target recall<br><span class="small muted">Higher means more reviews</span></label>${sel('ret', [.8, .85, .9, .95].map(v => [v, v * 100 + '%']), s.retention)}</div>
     <div class="field"><label for="wr">Writing cards<br><span class="small muted">Added once you can read a kanji</span></label>${sel('wr', [['1', 'On'], ['', 'Off']], s.writing ? '1' : '')}</div></section>
-   <section class="card" id="s-display"><h2>Display</h2><p class="muted small">How readings and sentences are shown.</p>
+   <section class="card" id="s-display"><h2>Readings</h2><p class="muted small">How readings and sentences are shown and spoken.</p>
     <div class="field"><label for="hon">On'yomi readings<br><span class="small muted">Chinese-derived readings, like ニチ in 日</span></label>${sel('hon', [['', 'Katakana (ニチ)'], ['1', 'Hiragana (にち)']], s.hiraganaOn ? '1' : '')}</div>
-    <div class="field"><label for="fur">Furigana in example sentences<br><span class="small muted">Small readings above the kanji</span></label>${sel('fur', [['1', 'Show'], ['', 'Hide']], s.furigana ? '1' : '')}</div></section>
+    <div class="field"><label for="fur">Furigana in example sentences<br><span class="small muted">Small readings above the kanji</span></label>${sel('fur', [['1', 'Show'], ['', 'Hide']], s.furigana ? '1' : '')}</div>
+    <div class="field"><label for="g-speech">Pronunciation buttons<br><span class="small muted">The 🔊 buttons that read Japanese aloud</span></label>${sel('g-speech', [['on', 'On'], ['off', 'Off']], G.speech)}</div>
+    <div class="field"><label for="g-rate">Speaking speed</label><span class="range"><input type="range" id="g-rate" min="0.5" max="1.5" step="0.1" value="${G.rate}"><output id="g-rate-v">${(+G.rate).toFixed(1)}×</output><button class="btn small" id="g-test" type="button">Try it</button></span></div>
+    <div class="field"><label for="g-voice">Voice<br><span class="small muted">Japanese voices installed on this device</span></label><select id="g-voice"></select></div></section>
    <section class="card" id="s-games"><h2>Game sizes</h2><p class="muted small">How many questions, pairs or words each mode starts with. You can still change the number before each game.</p>
     ${Object.entries(S.COUNTS).filter(([m]) => m !== 'challenge').map(([m, c]) => `<div class="field"><label for="d-${m}">${c.label} <span class="muted small">(${c.unit})</span></label>
       <span class="count"><input type="number" id="d-${m}" data-mode="${m}" min="${c.min}" max="${c.max}" step="1" inputmode="numeric" value="${S.countDefault(m)}" aria-describedby="d-${m}-r"><span class="muted small" id="d-${m}-r">${c.min} to ${c.max}</span></span></div>`).join('')}
@@ -326,11 +348,42 @@ function settings(jump) {
    <section id="s-challenge">${C.optionsCard()}</section>
    <section class="card" id="s-backup"><h2>Backup and reset</h2><p>Progress is saved only in this browser. Clearing browsing data erases it, so save a backup now and then. A backup can be restored here or in another browser.</p>
     <p class="row"><button class="btn" id="ex">Save a backup file</button><label class="btn">Restore from a file<input type="file" id="im" accept=".json,application/json" hidden></label></p>
+    <p class="row"><button class="btn" id="rset">Reset all settings</button><span class="small muted">Every option on this page goes back to its default. Progress, study sets and your study list stay.</span></p>
     <p class="row"><button class="btn danger" id="rs">Erase all progress</button><span class="small muted">Flashcards, history, challenges and learned kanji. Your settings and study list stay.</span></p>
     <p class="msg" id="msg" aria-live="polite"></p><p class="small"><a href="#/about">Data sources and licenses</a></p></section>`;
   app.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => app.querySelector('#s-' + b.dataset.jump).scrollIntoView({ block: 'start' }));
   if (jump && app.querySelector('#s-' + jump)) requestAnimationFrame(() => app.querySelector('#s-' + jump).scrollIntoView({ block: 'start' }));
   C.wireOptions(app);
+  // General
+  const $$ = id => app.querySelector(id);
+  $$('#g-start').onchange = e => Pf.setGeneral('start', e.target.value);
+  app.querySelectorAll('[data-nav]').forEach(b => b.onchange = () => Pf.setGeneral('nav', [...app.querySelectorAll('[data-nav]')].filter(x => x.checked).map(x => x.dataset.nav)));
+  $$('#g-strokes').onchange = e => Pf.setGeneral('strokeNums', e.target.value);
+  $$('#g-reset').onclick = () => { Pf.resetGeneral(); settings('general'); };
+  // Appearance: each control applies at once
+  for (const [id, key] of [['l-theme', 'theme'], ['l-kfont', 'kanjiFont'], ['l-jfont', 'jpFont'], ['l-width', 'width'], ['l-density', 'density'], ['l-corners', 'corners'], ['l-motion', 'motion'], ['l-keys', 'keys']])
+    $$('#' + id).onchange = e => Pf.setLook(key, e.target.value);
+  app.querySelectorAll('[data-accent]').forEach(b => b.onclick = () => { Pf.setLook('accent', b.dataset.accent); app.querySelectorAll('[data-accent]').forEach(x => x.setAttribute('aria-checked', x === b)); });
+  $$('#l-text').oninput = e => { $$('#l-text-v').textContent = e.target.value + '%'; Pf.setLook('text', +e.target.value); };
+  $$('#l-reset').onclick = () => { Pf.resetLook(); settings('look'); };
+  // Readings: pronunciation
+  $$('#g-speech').onchange = e => Pf.setGeneral('speech', e.target.value);
+  $$('#g-rate').oninput = e => { $$('#g-rate-v').textContent = (+e.target.value).toFixed(1) + '×'; Pf.setGeneral('rate', +e.target.value); };
+  $$('#g-test').onclick = () => { if (Pf.general().speech === 'off') return S.tell($$('#msg'), 'Turn pronunciation on first.', false); S.speak('漢字を勉強しましょう'); };
+  const voices = () => {
+    const ja = 'speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ja')) : [], vs = $$('#g-voice'); if (!vs) return;
+    vs.innerHTML = ja.length ? `<option value="">Default</option>${ja.map(v => `<option ${v.name === Pf.general().voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}` : '<option value="">No Japanese voice on this device</option>';
+    vs.disabled = !ja.length;
+  };
+  voices(); if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = voices;
+  $$('#g-voice').onchange = e => Pf.setGeneral('voice', e.target.value);
+  $$('#rset').onclick = () => {
+    if (!confirm('Put every setting back to its default? Your progress, study sets and study list are kept.')) return;
+    const keep = ['studySets', 'studySet', 'level', 'set', 'added', 'removed'];
+    for (const k of Object.keys(s)) if (!keep.includes(k)) delete s[k];
+    Object.assign(s, { newPerDay: 10, retention: 0.9, writing: true, furigana: true });
+    S.save(); S.makeScheduler(); Pf.apply(); settings('backup'); S.tell(app.querySelector('#msg'), 'All settings are back to their defaults.', true);
+  };
   app.querySelector('#fur').onchange = e => { s.furigana = !!e.target.value; S.save(); };
   const $ = id => app.querySelector(id), msg = t => $('#msg').textContent = t;
   $('#npd').onchange = e => { s.newPerDay = Math.min(100, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = s.newPerDay; S.save(); };
@@ -545,4 +598,9 @@ document.addEventListener('keydown', e => {
   if (keys(e)) e.preventDefault();
 });
 addEventListener('hashchange', route);
-S.init().then(route).catch(fail);
+S.init().then(() => {
+  Pf.apply();
+  // Open on the chosen start page (only when the address has no page in it).
+  const start = Pf.general().start; if (start !== 'home' && Pf.PAGES[start] && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', '#/' + start);
+  route();
+}).catch(fail);
