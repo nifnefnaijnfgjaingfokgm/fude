@@ -1,6 +1,6 @@
 // Matching mode: bouncing cards you drag onto their partner, or a still two-column board.
-import * as S from './store.js?v=20261129145311';
-import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount } from './games.js?v=20261129145311';
+import * as S from './store.js?v=20261129150951';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount } from './games.js?v=20261129150951';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
@@ -123,8 +123,9 @@ export async function match({ app, link }) {
   app.querySelector('#go').onclick = () => {
     const v = id => app.querySelector(id).value, kind = v('#gk'), pool = poolFor(v('#gp')), n = readCount(app, S.countDefault('match'), 50), style = v('#gs');
     S.state.settings.matchStyle = style; S.save();
-    const round = () => {
-      const pairs = makePairs(pool, det, kind, n), missed = new Set();
+    let lastPairs = null;
+    const round = again => {
+      const pairs = again && lastPairs ? lastPairs : lastPairs = makePairs(pool, det, kind, n), missed = new Set();
       let pick = null, solved = 0, errors = 0, board = null;
       const card = (i, side, cls) => `<button class="${cls} ${side === 'l' ? 'k' : 'r'}" lang="ja" data-side="${side}" data-i="${i}" aria-pressed="false"
         aria-label="${esc(side === 'l' ? pairs[i].show : 'reading ' + pairs[i].read)}">${esc(side === 'l' ? pairs[i].show : pairs[i].read)}</button>`;
@@ -168,8 +169,8 @@ export async function match({ app, link }) {
         if (record) { games()[key] = ms; S.save(); }
         app.innerHTML = `<div class="stage card"><h1>All matched in ${clock(ms)}</h1><p>${errors} miss${errors === 1 ? '' : 'es'} · ${record ? 'New best time' : best ? `Best: ${clock(best)}` : ''}</p>
           ${missed.size ? `<p>Worth another look:</p><div class="tiles">${[...missed].map(c => `<a class="tile" lang="ja" href="${link(c)}">${esc(c)}</a>`).join('')}</div>` : ''}
-          <p><button class="btn main" id="more">Play again</button> <a class="btn" href="#/">Done</a></p></div>`;
-        app.querySelector('#more').onclick = round;
+          <p class="row" style="justify-content:center"><button class="btn" id="redo">Same pairs again</button><button class="btn main" id="more">New game</button> <a class="btn" href="#/games">Other games</a></p></div>`;
+        app.querySelector('#more').onclick = () => round(); app.querySelector('#redo').onclick = () => round(true);
       };
     };
     round();

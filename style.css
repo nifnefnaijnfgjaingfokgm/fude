@@ -464,8 +464,7 @@ table.info .g1 { color: var(--shu); } table.info .g3 { color: var(--ok); } table
 .cell.hinted:not(.done) span { color: var(--ai); }
 
 /* ---------- Account ---------- */
-nav .acct-link { margin-left: auto; }
-nav .acct-link.warn::after { content: ' !'; color: var(--shu); font-weight: 800; }
+nav a.warn::after { content: ' !'; color: var(--shu); font-weight: 800; }
 .acct { max-width: 34rem; }
 .acct form .field { grid-template-columns: 1fr minmax(10rem, 16rem); }
 .acct input[type=email], .acct input[type=password], .acct input[type=text] { width: 100%; }

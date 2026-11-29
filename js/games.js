@@ -1,5 +1,5 @@
 // Crossword mode, plus helpers shared with matching (match.js).
-import * as S from './store.js?v=20261129145311';
+import * as S from './store.js?v=20261129150951';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const clean = r => toH(r.replace(/^-|-$/g, ''));
@@ -144,7 +144,8 @@ export async function crossword({ app, link }) {
   app.querySelector('#go').onclick = () => {
     const v = id => app.querySelector(id).value, words = crosswordWords(poolFor(v('#gp')), det), n = readCount(app, S.countDefault('crossword'), 30, 3), meanings = !!v('#gm');
     // Bigger puzzles get a bigger grid to grow into.
-    const round = () => play(layout(words, n, n <= 10 ? 11 : n <= 14 ? 13 : Math.min(29, Math.ceil(Math.sqrt(n * 16)))));
+    let last = null;
+    const round = again => play(again && last ? last : last = layout(words, n, n <= 10 ? 11 : n <= 14 ? 13 : Math.min(29, Math.ceil(Math.sqrt(n * 16)))));
     const play = ({ rows, cols, entries }) => {
       const id = (r, c) => r * 100 + c, answer = new Map(), fill = new Map(), locked = new Set(), solved = new Set(), revealed = new Set(), tried = new Set(); // tried: had a wrong answer
       entries.forEach(e => e.cells.forEach(([r, c], i) => answer.set(id(r, c), e.a[i])));
@@ -217,12 +218,13 @@ export async function crossword({ app, link }) {
         for (const [k, ch] of all ? todo : todo.slice(0, 1)) { fill.set(k, ch); locked.add(k); }
         if (!settle()) select(cur);
       };
-      $('#letter').onclick = () => reveal(false); $('#word').onclick = () => reveal(true); $('#new').onclick = round;
+      $('#letter').onclick = () => reveal(false); $('#word').onclick = () => reveal(true); $('#new').onclick = () => round();
       const finish = () => {
         games().crosswords = (games().crosswords || 0) + 1; S.save(); cur = null; paint(); input.disabled = true; $('#now').innerHTML = '';
         const own = entries.length - revealed.size;
         msg(`Finished! ${own} of ${entries.length} without reveals.`, true);
         $('#letter').disabled = $('#word').disabled = true; $('#new').classList.add('main'); $('#new').focus();
+        $('#new').insertAdjacentHTML('beforebegin', '<button class="btn" type="button" id="redo">Redo this puzzle</button>'); $('#redo').onclick = () => round(true);
         app.querySelectorAll('.clue').forEach(b => { const e = entries[b.dataset.e]; b.closest('li').innerHTML = `<a class="clue done" href="${link(e.c)}"><b>${e.num}</b> <span class="cw" lang="ja">${esc(e.w)}</span> <span class="muted small" lang="ja">${esc(e.a)}</span> <span class="muted small">${esc(e.g)}</span></a>`; });
       };
       select(entries[0]);

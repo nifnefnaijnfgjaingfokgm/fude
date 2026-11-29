@@ -1,10 +1,10 @@
 // Challenge mode: one kanji through a number of stages, picked at random (and in random order) from the
 // tests and games ticked in the challenge options. Stages can be skipped and come back to.
-import * as S from './store.js?v=20261129145311';
-import * as D from './draw.js?v=20261129145311';
-import { buildSearch } from './puzzles.js?v=20261129145311';
-import { bounceBoard } from './match.js?v=20261129145311';
-import { layout } from './games.js?v=20261129145311';
+import * as S from './store.js?v=20261129150951';
+import * as D from './draw.js?v=20261129150951';
+import { buildSearch } from './puzzles.js?v=20261129150951';
+import { bounceBoard } from './match.js?v=20261129150951';
+import { layout } from './games.js?v=20261129150951';
 const { data, esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const toHira = S.typedKana;
@@ -112,6 +112,13 @@ export async function challenge({ app, link }) {
         <td>${x.done ? (x.perfect ? '<span class="inset">Passed, no mistakes</span>' : 'Passed') : `<span class="muted">${x.stagesDone} of ${x.stages} stages</span>`}</td><td>${x.mistakes}</td><td><button class="btn small" data-rep="${esc(x.c)}" title="A new challenge for ${esc(x.c)}">Again</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">None yet.</p>'}</div>`;
   const begin = c => { st.cur = makeChallenge(c, det, sents, strokes); S.save(); run(app, link, det, sents, strokes); };
+  // From a kanji page's Challenge button: go straight into that kanji's challenge (continuing it if one is under way).
+  if (focus && new URLSearchParams(location.hash.split('?')[1] || '').get('go')) {
+    history.replaceState(null, '', `#/challenge?k=${encodeURIComponent(focus)}`);
+    if (cur?.c === focus) return run(app, link, det, sents, strokes);
+    if (cur) logIt(cur);
+    return begin(focus);
+  }
   app.querySelector('#resume')?.addEventListener('click', () => run(app, link, det, sents, strokes));
   app.querySelector('#fresh').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, false, sents, strokes)); };
   app.querySelector('#random').onclick = () => { if (cur) logIt(cur); begin(nextKanji(det, true, sents, strokes)); };

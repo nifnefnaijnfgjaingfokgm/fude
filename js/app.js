@@ -1,13 +1,13 @@
-import * as S from './store.js?v=20261129145311';
-import * as D from './draw.js?v=20261129145311';
-import * as G from './games.js?v=20261129145311';
-import * as M from './match.js?v=20261129145311';
-import * as P from './puzzles.js?v=20261129145311';
-import * as H from './handwrite.js?v=20261129145311';
-import * as C from './challenge.js?v=20261129145311';
-import * as R from './srs.js?v=20261129145311';
-import * as Acc from './account.js?v=20261129145311';
-import * as Pf from './prefs.js?v=20261129145311';
+import * as S from './store.js?v=20261129150951';
+import * as D from './draw.js?v=20261129150951';
+import * as G from './games.js?v=20261129150951';
+import * as M from './match.js?v=20261129150951';
+import * as P from './puzzles.js?v=20261129150951';
+import * as H from './handwrite.js?v=20261129150951';
+import * as C from './challenge.js?v=20261129150951';
+import * as R from './srs.js?v=20261129150951';
+import * as Acc from './account.js?v=20261129150951';
+import * as Pf from './prefs.js?v=20261129150951';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -117,7 +117,7 @@ async function kanjiPage(c) {
         : `<button class="btn" id="instudy">${S.inStudy(c) ? 'Remove from my study list' : 'Add to my study list'}</button><button class="btn" id="learn" title="Hide it from every exercise and review until you re-add it">Mark as learned</button>`}</p>
       <p class="msg" id="kmsg" aria-live="polite"></p></div></div>
   <div class="card"><h2>Practise this kanji</h2><p class="row">${[['challenge', 'Challenge'], ['quiz', 'Quiz'], ['match', 'Matching'], ['memory', 'Memory'], ['wordsearch', 'Word search'], ['crossword', 'Crossword']]
-      .map(([p, t], i) => `<a class="btn ${i ? '' : 'main'}" href="#/${p}?k=${encodeURIComponent(c)}">${t}</a>`).join('')}<a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a></p>
+      .map(([p, t], i) => `<a class="btn ${i ? '' : 'main'}" href="#/${p}?k=${encodeURIComponent(c)}${p === 'challenge' ? '&go=1' : ''}">${t}</a>`).join('')}<a class="btn" href="#/draw/${encodeURIComponent(c)}">Practice writing</a></p>
     <p class="small muted">A challenge takes <span lang="ja">${esc(c)}</span> through random tests and games. The games use <span lang="ja">${esc(c)}</span> and kanji related to it (from its words, look-alikes and its study set).</p></div>
   ${d.p.length ? `<div class="card"><h2>Built from</h2><div class="chips">${d.p.map(chip).join('')}</div></div>` : ''}
   ${S.noteOf(c) ? `<div class="card"><h2>Your note</h2><p>${esc(S.noteOf(c)).replace(/\n/g, '<br>')}</p><p class="small muted">Edit it with Edit (E) on its flashcard.</p></div>` : ''}
@@ -498,24 +498,31 @@ async function quiz() {
     const pool = G.poolFor(p);
     const n = G.readCount(app, S.countDefault('quiz'), 200, 1);
     // A set smaller than the question count goes round again, never asking the same kanji twice in a row.
-    const list = [];
+    let list = [];
     while (list.length < n) { let round = S.shuffle(pool); if (round.length > 1 && round[0] === list.at(-1)) round.push(round.shift()); list.push(...round); }
     list.length = n;
     // From a kanji's page: that kanji every third question (starting with it), related kanji in between.
     if (pool.focus) { const f = pool[0], rest = list.filter(k => k !== f); for (let j = 0; j < n; j++) list[j] = j % 3 === 0 || !rest.length ? f : rest.shift(); }
-    const missed = []; let i = 0, right = 0;
+    // qs: the questions asked, so "Redo" asks exactly the same ones again (answers in a new order). wrongQ: the ones answered wrong.
+    let missed = [], i = 0, right = 0, qs = [], wrongQ = [];
+    const again = (L, Q) => { list = L; qs = Q.map(q => ({ ...q, choices: S.shuffle(q.choices) })); missed = []; wrongQ = []; i = right = 0; ask(); };
     const ask = () => {
       if (me !== token) return;
       if (i === list.length) { keys = null; app.innerHTML = `<div class="stage card"><h1>${right} of ${list.length} correct</h1>${missed.length ? `<p>Worth another look:</p><div class="tiles">${missed.map(c => tile(c)).join('')}</div>` : '<p>No mistakes.</p>'}
-        <p><a class="btn main" href="#/quiz" id="more">Another quiz</a></p></div>`; app.querySelector('#more').onclick = e => { e.preventDefault(); route(); }; return; }
-      const k = list[i], q = makeQuestion(type === 'mix' ? ['meaning', 'reading', 'kanji'][Math.random() * 3 | 0] : type, k, det); let answered = false;
+        <p class="row" style="justify-content:center"><button class="btn" id="redo">Redo this quiz</button>${wrongQ.length ? `<button class="btn" id="redomiss">Redo the ${wrongQ.length} I got wrong</button>` : ''}<a class="btn main" href="#/quiz" id="more">New quiz</a></p></div>`;
+        app.querySelector('#more').onclick = e => { e.preventDefault(); route(); };
+        const same = [list.slice(), qs.slice()], wrong = S.shuffle(wrongQ.map(j => [list[j], qs[j]]));
+        app.querySelector('#redo').onclick = () => again(...same);
+        app.querySelector('#redomiss')?.addEventListener('click', () => again(wrong.map(x => x[0]), wrong.map(x => x[1])));
+        return; }
+      const k = list[i], q = qs[i] ??= makeQuestion(type === 'mix' ? ['meaning', 'reading', 'kanji'][Math.random() * 3 | 0] : type, k, det); let answered = false;
       app.innerHTML = `<div class="stage card"><p class="muted small">${i + 1} of ${list.length} · ${right} correct</p><p class="${q.cls}" ${q.cls === 'big en' ? '' : 'lang="ja"'}>${esc(q.prompt)}</p><p>${esc(q.ask)}</p>
         <div class="choices ${q.jp ? 'jp' : ''}">${q.choices.map((c, n) => `<button class="btn" data-n="${n}"><kbd class="key" aria-hidden="true">${n + 1}</kbd><span ${q.jp ? 'lang="ja"' : ''}>${esc(c)}</span></button>`).join('')}</div>
         <p class="small muted keys-tip">Press <kbd>1</kbd>–<kbd>${q.choices.length}</kbd> to pick an answer.</p><div id="after" aria-live="polite"></div></div>`;
       const btns = [...app.querySelectorAll('[data-n]')];
       const answer = n => {
         if (answered || !btns[n]) return; answered = true;
-        const ok = q.choices[n] === q.answer; S.record(k.c, 'quiz', ok); S.state.quiz.total++; if (ok) { right++; S.state.quiz.right++; } else if (!missed.includes(k.c)) missed.push(k.c); S.save();
+        const ok = q.choices[n] === q.answer; S.record(k.c, 'quiz', ok); S.state.quiz.total++; if (ok) { right++; S.state.quiz.right++; } else { wrongQ.push(i); if (!missed.includes(k.c)) missed.push(k.c); } S.save();
         btns.forEach((b, j) => { b.disabled = true; if (q.choices[j] === q.answer) b.classList.add('right'); else if (j === n) b.classList.add('wrong'); });
         app.querySelector('#after').innerHTML = `<p class="msg ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : 'Not quite'}: <span lang="ja">${esc(k.c)}</span> ${esc(k.m.slice(0, 3).join(', '))}</p><button class="btn main" id="nx">Next <kbd>Space</kbd></button>`;
         app.querySelector('#nx').onclick = () => { i++; ask(); };
@@ -606,13 +613,14 @@ function wireCards(app, settings) {
   $('#o-reset').onclick = () => { S.resetSrs(); s.newPerDay = 10; s.writing = true; s.retention = 0.9; S.save(); S.makeScheduler(); settings('cards'); S.tell(app.querySelector('#omsg'), 'Flashcard options are back to their defaults.', true); };
 }
 
-function settings(jump) {
+function settings(jump, tab) {
   const s = S.state.settings, sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const added = S.addedKanji().length, removed = S.removedKanji().length, learned = S.learnedKanji().length;
-  const SECTIONS = [['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['cards', 'Flashcards'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  const SECTIONS = [['account', 'Account'], ['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['cards', 'Flashcards'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
   const L = Pf.look(), G = Pf.general(), opts = o => Object.entries(o).map(([v, t]) => [v, Array.isArray(t) ? t[0] : t]);
   app.innerHTML = `<h1>Settings</h1><p class="muted">Changes save straight away, in this browser.</p>
    <div class="subnav" role="navigation" aria-label="Settings sections">${SECTIONS.map(([id, t]) => `<button class="btn small" data-jump="${id}">${t}</button>`).join('')}</div>
+   <section class="card" id="s-account"><h2>Account</h2><div id="acctbox"></div></section>
    <section class="card" id="s-general"><h2>General</h2><p class="muted small">How the site opens and behaves.</p>
     <div class="field"><label for="g-start">Start page<br><span class="small muted">What opens when you visit the site</span></label>${sel('g-start', opts(Pf.PAGES), G.start)}</div>
     <div class="field"><span>Menu items<br><span class="small muted">Settings always stays in the menu</span></span><span class="navpick">${Pf.NAV_ITEMS.map(id => `<label><input type="checkbox" data-nav="${id}" ${G.nav.includes(id) ? 'checked' : ''}> ${Pf.PAGES[id]}</label>`).join('')}</span></div>
@@ -654,6 +662,7 @@ function settings(jump) {
   app.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => app.querySelector('#s-' + b.dataset.jump).scrollIntoView({ block: 'start' }));
   if (jump && app.querySelector('#s-' + jump)) requestAnimationFrame(() => app.querySelector('#s-' + jump).scrollIntoView({ block: 'start' }));
   C.wireOptions(app);
+  accountBox(app.querySelector('#acctbox'), tab);
   // General
   const $$ = id => app.querySelector(id);
   $$('#g-start').onchange = e => Pf.setGeneral('start', e.target.value);
@@ -879,27 +888,34 @@ function gamesHub() {
 /* ---------- Account: sign in, register, verify email, forgot password ---------- */
 let acctTab = 'signin', acctOff = null;
 /** Account messages: one at a time (no "in a row" counts, since each can be a different problem). */
-const acctSay = (t, ok) => { const el = app.querySelector('#amsg'); if (el) { el.textContent = t; el.className = 'msg' + (ok === true ? ' ok' : ok === false ? ' no' : ''); } };
+const acctSay = (t, ok) => { const el = document.querySelector('#s-account #amsg'); if (el) { el.textContent = t; el.className = 'msg' + (ok === true ? ' ok' : ok === false ? ' no' : ''); } };
 const ago2 = ms => { const s = (Date.now() - ms) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
-async function accountPage(arg) {
-  if (arg === 'register' || arg === 'forgot' || arg === 'signin') acctTab = arg;
+/** The Account section of Settings. Guests only load the account service once they choose to sign in or register. */
+async function accountBox(box, tab) {
+  if (tab === 'register' || tab === 'forgot' || tab === 'signin') acctTab = tab;
   const me = token;
-  app.innerHTML = `<h1>Account</h1><div class="card"><p class="muted">Connecting to the account service…</p></div>`;
+  if (!tab && !Acc.wasSignedIn() && !Acc.acct.user) {
+    box.innerHTML = `<p class="muted">An account is optional. It keeps your flashcards, settings and history safe online and syncs them between your devices. Without one, progress stays in this browser.</p>
+      <p class="row"><button class="btn main" data-open="signin">Sign in</button><button class="btn" data-open="register">Create an account</button></p>`;
+    box.querySelectorAll('[data-open]').forEach(b => b.onclick = () => accountBox(box, b.dataset.open));
+    return;
+  }
+  box.innerHTML = `<p class="muted">Connecting to the account service…</p>`;
   try { await Acc.load(); } catch (e) {
-    if (me === token) app.innerHTML = `<h1>Account</h1><div class="card"><p>The account service couldn't be reached. Check your internet connection and reload the page.</p><p class="muted small">You can keep studying: progress is saved in this browser.</p></div>`;
+    if (me === token) box.innerHTML = `<div><p>The account service couldn't be reached. Check your internet connection and reload the page.</p><p class="muted small">You can keep studying: progress is saved in this browser.</p></div>`;
     return;
   }
   if (me !== token) return;
-  acctOff?.(); acctOff = Acc.onChange(() => { if (me === token && location.hash.startsWith('#/account')) draw(); else { acctOff?.(); acctOff = null; } });
+  acctOff?.(); acctOff = Acc.onChange(() => { if (me === token && box.isConnected) draw(); else { acctOff?.(); acctOff = null; } });
   const field = (id, label, type, auto, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${auto}" ${extra} required></div>`;
   const pw = (id, label, auto) => field(id, label, 'password', auto, 'minlength="8"');
   function draw() {
     const u = Acc.acct.user;
     if (!u) {
       const tabs = [['signin', 'Sign in'], ['register', 'Register'], ['forgot', 'Forgot password']];
-      app.innerHTML = `<h1>Account</h1>
+      box.innerHTML = `
         <p class="muted">An account is optional. It keeps your flashcards, settings and history safe online and syncs them between your devices. Without one, progress stays in this browser.</p>
-        <div class="card acct">
+        <div class="acct">
           <div class="subnav" role="tablist">${tabs.map(([id, t]) => `<button class="btn small ${acctTab === id ? 'main' : ''}" role="tab" aria-selected="${acctTab === id}" data-tab="${id}">${t}</button>`).join('')}</div>
           <form id="af" novalidate>
           ${acctTab === 'register' ? `${field('an', 'Name <span class="muted small">(optional)</span>', 'text', 'nickname', 'maxlength="40"').replace(' required', '')}${field('ae', 'Email', 'email', 'email')}${pw('ap', 'Password <span class="muted small">(8 or more characters)</span>', 'new-password')}${pw('ap2', 'Password again', 'new-password')}`
@@ -911,10 +927,10 @@ async function accountPage(arg) {
           <p class="msg" id="amsg" aria-live="polite"></p></form>
           ${acctTab === 'register' ? '<p class="small muted">We\'ll email you a link to verify your address. Syncing starts once it\'s verified. Your email is only used for signing in, verification and password resets.</p>' : ''}
         </div>`;
-      app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { acctTab = b.dataset.tab; draw(); app.querySelector('#ae')?.focus(); });
-      app.querySelector('#ashow')?.addEventListener('change', e => app.querySelectorAll('input[autocomplete$=password]').forEach(i => i.type = e.target.checked ? 'text' : 'password'));
-      const msg = (t, ok) => acctSay(t, ok), val = id => app.querySelector('#' + id)?.value || '';
-      app.querySelector('#af').onsubmit = async e => {
+      box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { acctTab = b.dataset.tab; draw(); box.querySelector('#ae')?.focus(); });
+      box.querySelector('#ashow')?.addEventListener('change', e => box.querySelectorAll('input[autocomplete$=password]').forEach(i => i.type = e.target.checked ? 'text' : 'password'));
+      const msg = (t, ok) => acctSay(t, ok), val = id => box.querySelector('#' + id)?.value || '';
+      box.querySelector('#af').onsubmit = async e => {
         e.preventDefault(); const btn = e.target.querySelector('[type=submit]'), email = val('ae').trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Type a valid email address.', false);
         if (acctTab === 'register') {
@@ -931,38 +947,38 @@ async function accountPage(arg) {
       return;
     }
     if (!u.emailVerified) {
-      app.innerHTML = `<h1>Account</h1><div class="card acct"><h2>Verify your email</h2>
+      box.innerHTML = `<div class="acct"><h2>Verify your email</h2>
         <p>We sent a link to <b>${esc(u.email)}</b>. Open it to verify your address, then come back here.</p>
         <p class="small muted">No email? Check your spam folder, or send it again. Your progress syncs once the address is verified.</p>
         <p class="row"><button class="btn main" id="vdone">I've verified it</button><button class="btn" id="vsend">Send the email again</button><button class="btn" id="vout">Sign out</button></p>
         <p class="msg" id="amsg" aria-live="polite"></p></div>`;
       const msg = (t, ok) => acctSay(t, ok);
-      app.querySelector('#vdone').onclick = async () => { try { if (!await Acc.checkVerified()) msg('Not verified yet. Open the link in the email first.', false); } catch (e) { msg(Acc.message(e), false); } };
-      app.querySelector('#vsend').onclick = async e => { e.target.disabled = true; try { await Acc.resendVerification(); msg('Sent. It can take a minute to arrive.', true); } catch (err) { msg(Acc.message(err), false); } setTimeout(() => e.target.isConnected && (e.target.disabled = false), 30000); };
-      app.querySelector('#vout').onclick = () => Acc.signOut();
+      box.querySelector('#vdone').onclick = async () => { try { if (!await Acc.checkVerified()) msg('Not verified yet. Open the link in the email first.', false); } catch (e) { msg(Acc.message(e), false); } };
+      box.querySelector('#vsend').onclick = async e => { e.target.disabled = true; try { await Acc.resendVerification(); msg('Sent. It can take a minute to arrive.', true); } catch (err) { msg(Acc.message(err), false); } setTimeout(() => e.target.isConnected && (e.target.disabled = false), 30000); };
+      box.querySelector('#vout').onclick = () => Acc.signOut();
       return;
     }
     const a = Acc.acct, since = u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleDateString() : '';
     const syncText = { syncing: 'Syncing…', synced: `Synced ${a.syncedAt ? ago2(a.syncedAt) : ''}`, error: 'Not synced', off: 'Starting…' }[a.sync] || '';
-    app.innerHTML = `<h1>Account</h1>
-      <div class="card acct"><h2>${esc(u.displayName || u.email)}</h2>
+    box.innerHTML = `
+      <div class="acct"><h2>${esc(u.displayName || u.email)}</h2>
         <p class="small muted">${esc(u.email)} <span class="tag green">✓ Verified</span>${since ? ` · member since ${esc(since)}` : ''}</p>
         <div class="field"><span>Sync<br><span class="small muted">Flashcards, settings and history, between your devices</span></span>
           <span><b class="${a.sync === 'error' ? 'no' : ''}">${syncText}</b> <button class="btn small" id="snow">Sync now</button></span></div>
         ${a.error ? `<p class="msg no">${esc(a.error)}</p>` : ''}
         <p class="row"><button class="btn" id="sout">Sign out</button></p>
         <p class="small muted">Signing out keeps a copy of your progress in this browser.</p></div>
-      <div class="card acct"><h2>Account settings</h2>
+      <div class="acct"><h2>Account settings</h2>
         <details><summary>Change name</summary><form class="row" id="fname"><input id="nn" type="text" maxlength="40" value="${esc(u.displayName || '')}" autocomplete="nickname"><button class="btn small">Save</button></form></details>
         <details><summary>Change email</summary><form id="femail">${field('ne', 'New email', 'email', 'email')}${pw('np1', 'Current password', 'current-password').replace('minlength="8"', '')}<p><button class="btn small">Send a verification link to the new email</button></p></form></details>
         <details><summary>Change password</summary><form id="fpass">${pw('cp', 'Current password', 'current-password').replace('minlength="8"', '')}${pw('np', 'New password <span class="muted small">(8 or more characters)</span>', 'new-password')}<p><button class="btn small">Change password</button></p></form></details>
         <details><summary>Delete account</summary><form id="fdel"><p class="small">This deletes your account and the copy of your progress stored online. Progress in this browser stays.</p>${pw('dp', 'Password', 'current-password').replace('minlength="8"', '')}<p><button class="btn danger small">Delete my account</button></p></form></details>
         <p class="msg" id="amsg" aria-live="polite"></p></div>`;
-    const msg = (t, ok) => acctSay(t, ok), val = id => app.querySelector('#' + id).value;
-    const run = (form, fn, done) => app.querySelector(form).onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+    const msg = (t, ok) => acctSay(t, ok), val = id => box.querySelector('#' + id).value;
+    const run = (form, fn, done) => box.querySelector(form).onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
       try { await fn(); if (done) msg(done, true); } catch (err) { msg(Acc.message(err), false); } b.disabled = false; };
-    app.querySelector('#snow').onclick = () => Acc.syncNow().catch(() => {});
-    app.querySelector('#sout').onclick = () => Acc.signOut();
+    box.querySelector('#snow').onclick = () => Acc.syncNow().catch(() => {});
+    box.querySelector('#sout').onclick = () => Acc.signOut();
     run('#fname', () => Acc.setName(val('nn')), 'Name saved.');
     run('#femail', () => Acc.changeEmail(val('np1'), val('ne')), 'Check the new address for a link. The change happens when you open it.');
     run('#fpass', () => { if (val('np').length < 8) throw { message: 'Choose a new password of at least 8 characters.' }; return Acc.changePassword(val('cp'), val('np')); }, 'Password changed.');
@@ -970,12 +986,11 @@ async function accountPage(arg) {
   }
   draw();
 }
-/** Header link: "Sign in", or the user's name when signed in. */
+/** The menu's Settings link notes the account state (the Account section lives in Settings). */
 function paintAccountLink() {
-  const a = document.getElementById('acct-link'); if (!a) return;
+  const a = document.querySelector('nav a[href="#/settings"]'); if (!a) return;
   const u = Acc.acct.user;
-  a.textContent = u ? (u.displayName || u.email.split('@')[0]).slice(0, 14) : Acc.wasSignedIn() ? 'Account' : 'Sign in';
-  a.title = u ? `Signed in as ${u.email}${u.emailVerified ? '' : ' (not verified yet)'}` : 'Sign in or create an account';
+  a.title = u ? `Settings · signed in as ${u.email}${u.emailVerified ? '' : ' (email not verified yet)'}` : 'Settings and account';
   a.classList.toggle('warn', !!u && !u.emailVerified);
 }
 
@@ -983,7 +998,7 @@ function paintAccountLink() {
 function route() {
   token++; keys = null; speechSynthesis?.cancel?.();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s')), account: () => accountPage(arg), about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s'), new URLSearchParams(query).get('t')), account: () => { location.replace(`#/settings?s=account${arg ? '&t=' + arg : ''}`); }, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
   const navPage = GAMES.some(x => x[0] === page) ? 'games' : page === 'study' ? '' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';

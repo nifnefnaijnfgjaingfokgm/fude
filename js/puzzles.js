@@ -1,7 +1,7 @@
 // Word search and memory: two more games built on the same kanji and words.
-import * as S from './store.js?v=20261129145311';
-import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129145311';
-import { makePairs } from './match.js?v=20261129145311';
+import * as S from './store.js?v=20261129150951';
+import { poolSelect, poolFor, focusFirst, clock, games, countField, readCount, restore } from './games.js?v=20261129150951';
+import { makePairs } from './match.js?v=20261129150951';
 const { esc, shuffle } = S;
 const toH = s => wanakana.toHiragana(s, { passRomaji: true });
 const pickOne = a => a[Math.random() * a.length | 0];
@@ -73,8 +73,10 @@ export async function wordsearch({ app, link }) {
     const size = n > 10 ? Math.min(22, Math.ceil(Math.sqrt(n * (script === 'kanji' ? 6 : 11)))) : script === 'kanji' ? (n <= 6 ? 7 : n <= 8 ? 8 : 9) : (n <= 6 ? 9 : n <= 8 ? 10 : 11);
     if (words.length < n) { app.querySelector('#go').insertAdjacentHTML('afterend', ' <span class="muted">Not enough words in that set. Pick more kanji.</span>'); return; }
 
-    const round = () => {
-      const { g, placed } = buildSearch(words, n, size, DIRS[dirs]), grid = g.map(x => x ?? pickOne(filler));
+    let last = null;
+    const round = again => {
+      if (!again || !last) { const b = buildSearch(words, n, size, DIRS[dirs]); last = { ...b, grid: b.g.map(x => x ?? pickOne(filler)) }; }
+      const { g, placed, grid } = last;
       const found = new Set();
       let hints = 0, hinted = -1, shown = 0, anchor = null, cursor = 0, drag = null, finished = false;
       const helped = new Set(), revealed = new Set(), noun = script === 'kanji' ? 'kanji' : 'reading';
@@ -214,8 +216,8 @@ export async function wordsearch({ app, link }) {
         app.innerHTML = `<div class="stage card"><h1>All ${placed.length} words found in ${clock(ms)}</h1>
           <p>${hints ? `${hints} hint${hints === 1 ? '' : 's'} used · ` : ''}${record ? 'New best time' : best ? `Best: ${clock(best)}` : ''}</p>
           <ul class="words" style="text-align:left">${placed.map(p => `<li><a lang="ja" href="${link(p.c)}">${esc(p.w)}</a> <span lang="ja">${esc(p.r)}</span> <span class="muted">${esc(p.g)}</span></li>`).join('')}</ul>
-          <p><button class="btn main" id="more">New puzzle</button> <a class="btn" href="#/games">Other games</a></p></div>`;
-        app.querySelector('#more').onclick = round;
+          <p class="row" style="justify-content:center"><button class="btn" id="redo">Redo this puzzle</button><button class="btn main" id="more">New puzzle</button> <a class="btn" href="#/games">Other games</a></p></div>`;
+        app.querySelector('#more').onclick = () => round(); app.querySelector('#redo').onclick = () => round(true);
       };
     };
     round();
@@ -235,12 +237,14 @@ export async function memory({ app, link }) {
   app.querySelector('#go').onclick = () => {
     const v = id => app.querySelector(id).value, kind = v('#gk'), pool = poolFor(v('#gp')), n = readCount(app, S.countDefault('memory'), 50), split = v('#gs') === 'split';
     S.state.settings.memory = Object.fromEntries(['gk', 'gp', 'gs'].map(id => [id, v('#' + id)])); S.save();
-    const round = () => {
-      let pairs;
-      for (let t = 0; t < 20; t++) {
+    let lastPairs = null;
+    const round = again => {
+      let pairs = again && lastPairs;
+      if (!pairs) for (let t = 0; t < 20; t++) {
         pairs = makePairs(pool, det, kind === 'word' ? 'word' : 'kanji', n);
         if (kind !== 'meaning' || new Set(pairs.map(p => p.k.m[0])).size === pairs.length) break;
       }
+      lastPairs = pairs;
       const backText = p => kind === 'meaning' ? p.k.m.slice(0, 2).join(', ') : p.read;
       const lefts = pairs.map((p, i) => ({ i, side: 'l', text: p.show })), rights = pairs.map((p, i) => ({ i, side: 'r', text: backText(p) }));
       // Split: kanji in one group, readings (or meanings) in the other. Mixed: one shuffled grid.
@@ -303,8 +307,8 @@ export async function memory({ app, link }) {
         app.innerHTML = `<div class="stage card"><h1>All pairs found in ${moves} moves</h1>
           <p>${clock(ms)} · ${moves === pairs.length ? 'A perfect game' : `${pairs.length} is perfect`} · ${record ? 'New best' : best ? `Best: ${best} moves` : ''}</p>
           ${missed.size ? `<p>Worth another look:</p><div class="tiles">${[...missed].map(c => `<a class="tile" lang="ja" href="${link(c)}">${esc(c)}</a>`).join('')}</div>` : ''}
-          <p><button class="btn main" id="more">Play again</button> <a class="btn" href="#/games">Other games</a></p></div>`;
-        app.querySelector('#more').onclick = round;
+          <p class="row" style="justify-content:center"><button class="btn" id="redo">Same pairs again</button><button class="btn main" id="more">New game</button> <a class="btn" href="#/games">Other games</a></p></div>`;
+        app.querySelector('#more').onclick = () => round(); app.querySelector('#redo').onclick = () => round(true);
       };
     };
     round();
