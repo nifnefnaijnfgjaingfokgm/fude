@@ -572,3 +572,8 @@ nav a.warn::after { content: ' !'; color: var(--shu); font-weight: 800; }
 /* Shark Chase: almost the whole screen wide */
 .stage.card.chasegame { width: min(96vw, 1400px); max-width: none; margin-left: calc((100% - min(96vw, 1400px)) / 2); }
 .chasepond { height: min(68vh, 36rem); }
+
+/* Feedback */
+.fbform { max-width: 40rem; } .fbform textarea { width: 100%; font: inherit; padding: .6rem; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); margin-top: .3rem; }
+.fbform .right { text-align: right; margin: .2rem 0 .6rem; }
+.fb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

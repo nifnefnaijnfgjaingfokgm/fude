@@ -1,15 +1,15 @@
-import * as S from './store.js?v=20261129170233';
-import * as D from './draw.js?v=20261129170233';
-import * as G from './games.js?v=20261129170233';
-import * as M from './match.js?v=20261129170233';
-import * as P from './puzzles.js?v=20261129170233';
-import * as H from './handwrite.js?v=20261129170233';
-import * as C from './challenge.js?v=20261129170233';
-import * as R from './srs.js?v=20261129170233';
-import * as Acc from './account.js?v=20261129170233';
-import * as F from './fish.js?v=20261129170233';
-import * as FG from './fishgames.js?v=20261129170233';
-import * as Pf from './prefs.js?v=20261129170233';
+import * as S from './store.js?v=20261130174921';
+import * as D from './draw.js?v=20261130174921';
+import * as G from './games.js?v=20261130174921';
+import * as M from './match.js?v=20261130174921';
+import * as P from './puzzles.js?v=20261130174921';
+import * as H from './handwrite.js?v=20261130174921';
+import * as C from './challenge.js?v=20261130174921';
+import * as R from './srs.js?v=20261130174921';
+import * as Acc from './account.js?v=20261130174921';
+import * as F from './fish.js?v=20261130174921';
+import * as FG from './fishgames.js?v=20261130174921';
+import * as Pf from './prefs.js?v=20261130174921';
 const { data, esc } = S;
 const app = document.getElementById('app'), qInput = document.getElementById('q');
 let keys = null, token = 0;
@@ -652,7 +652,7 @@ function wireCards(app, settings) {
 function settings(jump, tab) {
   const s = S.state.settings, sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const added = S.addedKanji().length, removed = S.removedKanji().length, learned = S.learnedKanji().length;
-  const SECTIONS = [['account', 'Account'], ['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['cards', 'Flashcards'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset']];
+  const SECTIONS = [['account', 'Account'], ['general', 'General'], ['look', 'Appearance'], ['study', 'Study'], ['cards', 'Flashcards'], ['display', 'Readings'], ['games', 'Game sizes'], ['challenge', 'Challenge'], ['backup', 'Backup and reset'], ['feedback', 'Feedback']];
   const L = Pf.look(), G = Pf.general(), opts = o => Object.entries(o).map(([v, t]) => [v, Array.isArray(t) ? t[0] : t]);
   app.innerHTML = `<h1>Settings</h1><p class="muted">Changes save straight away, in this browser.</p>
    <div class="subnav" role="navigation" aria-label="Settings sections">${SECTIONS.map(([id, t]) => `<button class="btn small" data-jump="${id}">${t}</button>`).join('')}</div>
@@ -694,7 +694,8 @@ function settings(jump, tab) {
     <p class="row"><button class="btn" id="ex">Save a backup file</button><label class="btn">Restore from a file<input type="file" id="im" accept=".json,application/json" hidden></label></p>
     <p class="row"><button class="btn" id="rset">Reset all settings</button><span class="small muted">Every option on this page goes back to its default. Progress, study sets and your study list stay.</span></p>
     <p class="row"><button class="btn danger" id="rs">Erase all progress</button><span class="small muted">Flashcards, history, challenges and learned kanji. Your settings and study list stay.</span></p>
-    <p class="msg" id="msg" aria-live="polite"></p><p class="small"><a href="#/about">Data sources and licenses</a></p></section>`;
+    <p class="msg" id="msg" aria-live="polite"></p><p class="small"><a href="#/about">Data sources and licenses</a></p></section>
+   <section class="card" id="s-feedback"><h2>Feedback and suggestions</h2><p>Have an idea, found a bug, or spotted a wrong reading? Tell us.</p><p><a class="btn" href="#/feedback">Send feedback</a></p></section>`;
   app.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => app.querySelector('#s-' + b.dataset.jump).scrollIntoView({ block: 'start' }));
   if (jump && app.querySelector('#s-' + jump)) requestAnimationFrame(() => app.querySelector('#s-' + jump).scrollIntoView({ block: 'start' }));
   C.wireOptions(app);
@@ -1043,12 +1044,53 @@ function paintAccountLink() {
   a.classList.toggle('warn', !!u && !u.emailVerified);
 }
 
+/* ---------- Feedback and suggestions ---------- */
+let lastPage = '#/';
+const FB_TYPES = [['suggestion', 'Suggestion or idea'], ['bug', 'Something isn\'t working'], ['data', 'A kanji, reading or meaning looks wrong'], ['other', 'Something else']];
+function feedbackPage() {
+  const from = lastPage.startsWith('#/feedback') ? '#/' : lastPage;
+  app.innerHTML = `<h1>Feedback and suggestions</h1>
+    <p class="muted">Ideas for new games, things that don't work, mistakes in a kanji's data: all of it helps Zakodou grow. Thank you!</p>
+    <form class="card fbform" id="fbf" novalidate>
+      <div class="field"><label for="fbt">What is it about?</label><select id="fbt">${FB_TYPES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+      <label for="fbx"><b>Your message</b> <span class="small muted">(5 to 2000 characters)</span></label>
+      <textarea id="fbx" rows="7" maxlength="2000" placeholder="For example: a game where…, or: on the 衛 page, the reading … is wrong" required></textarea>
+      <p class="small muted right" id="fbn">0 / 2000</p>
+      <div class="field"><label for="fbe">Your email <span class="small muted">(optional, only if you'd like a reply)</span></label><input id="fbe" type="email" autocomplete="email" maxlength="200"></div>
+      <label class="fb-hp" aria-hidden="true">Leave this empty <input id="fbh" tabindex="-1" autocomplete="off"></label>
+      <p class="small muted">Sent with it: the page you came from (<code>${esc(from)}</code>) and the site version. Nothing else about you, and nobody but the site's owner can read it.</p>
+      <p class="row"><button class="btn main" type="submit">Send</button><a class="btn" href="${esc(from)}">Back</a></p>
+      <p class="msg" id="fbm" aria-live="polite"></p></form>`;
+  const $ = q => app.querySelector(q), say = (t, ok) => { const m = $('#fbm'); m.textContent = t; m.className = 'msg' + (ok === true ? ' ok' : ok === false ? ' no' : ''); };
+  $('#fbx').oninput = e => $('#fbn').textContent = `${e.target.value.length} / 2000`;
+  $('#fbf').onsubmit = async e => {
+    e.preventDefault(); const btn = e.target.querySelector('[type=submit]'), text = $('#fbx').value.trim(), email = $('#fbe').value.trim();
+    if ($('#fbh').value) return say('Thanks!', true); // a bot filled the hidden box
+    if (text.length < 5) return say('Write a little more, please (at least 5 characters).', false);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('That email address doesn\'t look right. You can also leave it empty.', false);
+    const wait = 60 - Math.round((Date.now() - (+sessionStorage.getItem('zk.fbAt') || 0)) / 1000);
+    if (wait > 0) return say(`Thanks for all the feedback! Please wait ${wait} seconds before sending more.`, false);
+    btn.disabled = true; say('Sending…');
+    try {
+      const version = document.querySelector('script[src*="app.js"]')?.src.split('v=')[1] || '';
+      await Acc.sendFeedback({ type: $('#fbt').value, text, email, page: from, version });
+      sessionStorage.setItem('zk.fbAt', Date.now());
+      app.querySelector('#fbf').innerHTML = `<div class="center"><div class="endfish">${F.fishSVG(F.levelInfo().rank, { label: 'Your fish says thanks' })}</div>
+        <h2>Thank you!</h2><p>Your message was sent.${email ? ' If a reply is needed, it will go to ' + esc(email) + '.' : ''}</p>
+        <p class="row" style="justify-content:center"><a class="btn main" href="${esc(from)}">Back to where I was</a><button class="btn" type="button" id="fbmore">Send another</button></p></div>`;
+      app.querySelector('#fbmore').onclick = () => feedbackPage();
+    } catch (err) { console.error(err); btn.disabled = false; say(err?.code === 'permission-denied' ? 'The message couldn\'t be saved. Try a shorter message.' : 'It couldn\'t be sent. Check your internet connection and try again.', false); }
+  };
+}
+
 /* ---------- Router ---------- */
+let currentPage = '#/';
 function route() {
   token++; keys = null; speechSynthesis?.cancel?.(); app._game = null;
+  if (location.hash !== currentPage) { lastPage = currentPage; currentPage = location.hash || '#/'; }
   checkLevel();
   const [path, query] = location.hash.slice(2).split('?'), [page, arg] = path.split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), swim: () => FG.swim({ app, link }), fishing: () => FG.fishing({ app, link }), chase: () => FG.chase({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), settings: () => settings(new URLSearchParams(query).get('s'), new URLSearchParams(query).get('t')), account: () => { location.replace(`#/settings?s=account${arg ? '&t=' + arg : ''}`); }, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
+  const pages = { '': () => home(), k: () => kanjiPage(arg), browse, study: () => home(true), quiz, match: () => M.match({ app, link }), crossword: () => G.crossword({ app, link }), games: gamesHub, sets: () => sets(arg), progress, challenge: () => C.challenge({ app, link }), wordsearch: () => P.wordsearch({ app, link }), swim: () => FG.swim({ app, link }), fishing: () => FG.fishing({ app, link }), chase: () => FG.chase({ app, link }), memory: () => P.memory({ app, link }), draw: () => drawPage(arg), feedback: feedbackPage, settings: () => settings(new URLSearchParams(query).get('s'), new URLSearchParams(query).get('t')), account: () => { location.replace(`#/settings?s=account${arg ? '&t=' + arg : ''}`); }, about, search: () => searchPage(new URLSearchParams(query).get('q') || '') };
   const navPage = GAMES.some(x => x[0] === page) ? 'games' : page === 'study' ? '' : page;
   document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#/' + navPage; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   if (page !== 'search') qInput.value = '';
@@ -1058,7 +1100,7 @@ function route() {
 }
 // A small Japanese name after each page title.
 const JP = { '': '暗記カード', study: '暗記カード', quiz: 'クイズ', games: 'ゲーム', match: 'マッチング', memory: '神経衰弱', wordsearch: '言葉探し', crossword: 'クロスワード', swim: '泳いで食べよう', fishing: '釣り', chase: 'サメから逃げろ',
-  challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', account: 'アカウント', about: '出典', search: '検索' };
+  challenge: '挑戦', draw: '書き取り', browse: '漢字一覧', sets: '学習セット', progress: '進歩', settings: '設定', account: 'アカウント', feedback: 'ご意見', about: '出典', search: '検索' };
 function jpTitle(page) { const h = app.querySelector(':scope > h1, :scope > .stage > h1:first-child'); if (h && JP[page] && !h.querySelector('.jp-sub')) h.insertAdjacentHTML('beforeend', ` <span class="jp-sub" lang="ja">${JP[page]}</span>`); }
 const fail = e => { console.error(e); app.innerHTML = `<div class="card"><h1>Something went wrong</h1><p>${esc(e.message || e)}</p><p class="muted">Try reloading the page. If you opened index.html straight from a folder, start the site with start.bat instead.</p></div>`; };
 H.setupPad({ button: document.getElementById('pad-btn'), link });

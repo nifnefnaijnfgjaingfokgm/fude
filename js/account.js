@@ -1,7 +1,7 @@
 // Accounts (optional). Firebase Authentication handles sign-in, email verification and password resets;
 // Firestore keeps a copy of each verified user's progress so it syncs between devices.
 // Firebase is only loaded for people who open the account page or are already signed in.
-import * as S from './store.js?v=20261129170233';
+import * as S from './store.js?v=20261130174921';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 // A Firebase web config is public by design: access is controlled by the security rules (users/{uid}, own data only, verified email).
@@ -93,6 +93,17 @@ export async function deleteAccount(password) {
   const b = F.writeBatch(db); parts.forEach(d => b.delete(d.ref)); b.delete(F.doc(db, 'users', u.uid)); await b.commit();
   localStorage.removeItem('fude.sync.' + u.uid);
   await A.deleteUser(u);
+}
+
+/* ---------- Feedback ----------
+   feedback/{id}: { type, text, email?, page, version, at, uid? }. Anyone can send one; nobody can read them from the site
+   (the site's owner reads them in the Firebase console). */
+export async function sendFeedback({ type, text, email, page, version }) {
+  const { db, F, auth } = await load();
+  const d = { type, text: text.trim().slice(0, 2000), page: String(page).slice(0, 200), version: String(version).slice(0, 40), at: F.serverTimestamp() };
+  if (email?.trim()) d.email = email.trim().slice(0, 200);
+  if (auth.currentUser) d.uid = auth.currentUser.uid;
+  await F.addDoc(F.collection(db, 'feedback'), d);
 }
 
 /* ---------- Sync ----------

@@ -1,5 +1,5 @@
 // Zakodou's fish: levels from the kanji you learn, a bigger fish every 10 levels, and the fish drawings.
-import * as S from './store.js?v=20261129170233';
+import * as S from './store.js?v=20261130174921';
 
 /** Every 10 levels you become a bigger fish. Level 100 is the whale. */
 export const RANKS = [
